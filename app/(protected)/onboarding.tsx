@@ -1,0 +1,337 @@
+import { useEffect, useState } from 'react'
+import { View, Text, Switch, Alert } from 'react-native'
+import { router } from 'expo-router'
+import { useAuthStore } from '@/stores/authStore'
+import { useWorkoutStore as store } from '@/stores/workoutStore'
+import { getProfile, updateProfile } from '@/services/profile/profileService'
+import {
+  defaults,
+  goals,
+  levels,
+  rotation,
+  plan,
+  type Preferences,
+} from '@/constants/training'
+import {
+  Page,
+  Head,
+  Action,
+  Field,
+  Round,
+  Tap,
+  Bar,
+  Icon,
+  c,
+  s,
+  type IconName,
+} from '@/components/Kit'
+import { useCoach } from '@/components/coach'
+import { AvatarSelector } from '@/components/profile/AvatarSelector'
+import { signOut } from '@react-native-firebase/auth'
+import { auth } from '@/services/firebase/client'
+import { switchWorkoutAccount } from '@/stores/workoutStore'
+const descriptions = [
+  'Focus on controlled sets of 8–12.',
+  'Start with the big lifts and take longer rests.',
+  'Make time for repeatable sessions.',
+  'Build a regular movement routine.',
+  'Keep your current training rhythm.',
+  'Mix upper and lower body work.',
+]
+const icons: IconName[] = [
+  'fitness-outline',
+  'barbell-outline',
+  'repeat',
+  'flame-outline',
+  'pulse',
+  'flash-outline',
+]
+export default function Onboarding() {
+  const user = useAuthStore((s) => s.user)!
+  const existing = store((s) => s.prefs)
+  const [p, set] = useState<Preferences>(
+    existing ?? { ...defaults, name: user?.email?.split('@')[0] ?? '' },
+  )
+  const [step, go] = useState(0)
+  const { speak, silence } = useCoach()
+  function change(patch: Partial<Preferences>) {
+    set((old) => ({ ...old, ...patch }))
+  }
+  useEffect(() => {
+    if (existing || user?.guest || !user) return
+    let alive = true
+    getProfile(user.id)
+      .then((data) => {
+        if (alive && data.onboarding_completed)
+          set((old) => ({
+            ...old,
+            name:
+              old.name === user.email.split('@')[0]
+                ? (data.name ?? old.name)
+                : old.name,
+            goal:
+              old.goal === defaults.goal ? (data.goal ?? old.goal) : old.goal,
+            level: data.experience_level ?? old.level,
+            avatar: data.avatar_id ?? undefined,
+            height: data.height_cm ?? undefined,
+            weight: data.weight_kg ?? undefined,
+          }))
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+  if (!user) return null
+  const first = rotation(p)[0]
+  const preview = plan(p, first.id)
+  function finish() {
+    silence()
+    const prefs = { ...p, name: p.name.trim() || 'Athlete' }
+    const state = store.getState()
+    const keep =
+      state.isWorkoutActive ||
+      !!(
+        existing &&
+        existing.gym === p.gym &&
+        existing.days === p.days &&
+        existing.level === p.level
+      )
+    store.setState({
+      prefs,
+      activeWorkoutId: keep ? state.activeWorkoutId : first.id,
+      quick: state.isWorkoutActive && state.quick,
+    })
+    if (!user.guest)
+      void updateProfile(user.id, {
+        name: prefs.name,
+        goal: p.goal,
+        experience_level: p.level,
+        avatar_id: p.avatar ?? 'avatar_1',
+        onboarding_completed: true,
+        ...(p.weight ? { weight_kg: p.weight } : {}),
+        ...(p.height ? { height_cm: p.height } : {}),
+      }).catch(() =>
+        Alert.alert(
+          'Saved on this device',
+          'Cloud profile update failed. Open your plan and save again to retry.',
+        ),
+      )
+    router.replace('/home')
+  }
+  function options(
+    items: (string | number)[],
+    value: string | number,
+    choose: (v: any) => void,
+  ) {
+    return (
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        {items.map((i) => (
+          <Tap
+            key={i}
+            onPress={() => choose(i)}
+            style={{
+              flexGrow: 1,
+              paddingHorizontal: 10,
+              paddingVertical: 15,
+              alignItems: 'center',
+              backgroundColor: value === i ? c.primary : c.surface2,
+              borderRadius: 14,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Bold',
+                fontSize: 14,
+                color: value === i ? c.background : c.text,
+              }}
+            >
+              {i}
+            </Text>
+          </Tap>
+        ))}
+      </View>
+    )
+  }
+  function back() {
+    if (step) {
+      silence()
+      go(step - 1)
+      return
+    }
+    if (existing) {
+      router.canGoBack() ? router.back() : router.replace('/home')
+      return
+    }
+    if (user.guest) {
+      switchWorkoutAccount()
+      useAuthStore.setState({ user: null })
+    } else void signOut(auth)
+  }
+  return (
+    <Page
+      key={step}
+      footer={
+        <Action
+          title={
+            step === 2
+              ? existing
+                ? 'Save plan'
+                : 'See my workout'
+              : 'Continue'
+          }
+          icon="arrow-forward"
+          onPress={() => (step === 2 ? finish() : go(step + 1))}
+        />
+      }
+    >
+      <View style={s.between}>
+        <Round label="Back" name="arrow-back" onPress={back} />
+        <View style={{ flex: 1 }}>
+          <Bar value={(step + 1) / 3} />
+        </View>
+        <Text style={s.small}>0{step + 1} / 03</Text>
+      </View>
+      <Head>
+        {
+          [
+            'What brings\nyou here?',
+            'Make it fit\nyour week.',
+            'Meet your\ngym partner.',
+          ][step]
+        }
+      </Head>
+      {step === 0 ? (
+        <>
+          <Field
+            value={p.name}
+            placeholder="First name (optional)"
+            maxLength={25}
+            onChangeText={(name) => change({ name })}
+          />
+          <Text style={s.small}>Your main goal</Text>
+          {goals.map((goal, i) => (
+            <Tap
+              key={goal}
+              onPress={() => change({ goal })}
+              style={{
+                ...s.row,
+                backgroundColor: goal === p.goal ? '#272D1C' : c.surface,
+                borderRadius: 19,
+                padding: 15,
+                borderWidth: 1,
+                borderColor: goal === p.goal ? c.primary : c.surface,
+              }}
+            >
+              <Icon
+                name={icons[i]}
+                size={26}
+                color={goal === p.goal ? c.primary : c.text}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={s.sub}>{goal}</Text>
+                <Text style={s.body}>{descriptions[i]}</Text>
+              </View>
+              <Icon
+                name={goal === p.goal ? 'checkmark-circle' : 'ellipse-outline'}
+                color={goal === p.goal ? c.primary : c.border}
+              />
+            </Tap>
+          ))}
+        </>
+      ) : step === 1 ? (
+        <>
+          <Text style={s.small}>Training experience</Text>
+          {options(levels, p.level, (level) => change({ level }))}
+          <Text style={s.small}>Days per week</Text>
+          {options([2, 3, 4, 5], p.days, (days) => change({ days }))}
+          <Text style={s.small}>Minutes available</Text>
+          {options([10, 20, 35, 60], p.minutes, (minutes) =>
+            change({ minutes }),
+          )}
+          <Text style={s.small}>Equipment</Text>
+          {options(
+            ['Full gym', 'Bodyweight'],
+            p.gym ? 'Full gym' : 'Bodyweight',
+            (v) => change({ gym: v === 'Full gym' }),
+          )}
+          <View style={s.card}>
+            <Text style={s.small}>First session</Text>
+            <Text style={s.sub}>
+              {preview.name} · {preview.steps.length} exercises
+            </Text>
+            <Text style={s.body}>
+              {p.days} training days each week. Rest days count as part of the
+              plan.
+            </Text>
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={s.card}>
+            <View style={s.between}>
+              <Icon name="headset" color={c.primary} size={32} />
+              <Switch
+                accessibilityLabel="Spoken coaching"
+                value={p.voice}
+                trackColor={{ true: c.primary }}
+                onValueChange={(voice) => {
+                  change({ voice })
+                  if (!voice) silence()
+                }}
+              />
+            </View>
+            <Text style={s.sub}>Spoken coaching</Text>
+            <Text style={s.body}>
+              Hear short English cues between sets and when your rest ends.
+              Works offline. Music stays yours.
+            </Text>
+            <Action
+              secondary
+              icon="volume-high-outline"
+              title="Preview voice"
+              onPress={() => speak('start', true)}
+            />
+          </View>
+          <Text style={s.small}>Your first week</Text>
+          <Head style={{ fontSize: 35, lineHeight: 38, color: c.primary }}>
+            {p.days} days · {p.minutes} min
+          </Head>
+          <Text style={s.body}>
+            {p.goal} / {p.level} / {p.gym ? 'Gym' : 'Bodyweight'}
+          </Text>
+          {existing && (
+            <>
+              <Text style={s.small}>Avatar</Text>
+              <AvatarSelector
+                selectedAvatarId={p.avatar ?? 'avatar_1'}
+                onSelect={(avatar) => change({ avatar })}
+              />
+              <View style={s.row}>
+                {(['height', 'weight'] as const).map((key, i) => (
+                  <View key={key} style={{ flex: 1, gap: 8 }}>
+                    <Text style={s.small}>
+                      {i ? 'Weight (kg)' : 'Height (cm)'}
+                    </Text>
+                    <Field
+                      keyboardType="decimal-pad"
+                      defaultValue={p[key]?.toString()}
+                      onChangeText={(v) =>
+                        change({
+                          [key]: Number.isFinite(+v) && +v > 0 ? +v : undefined,
+                        })
+                      }
+                    />
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+          <Text style={s.body}>
+            Schedule, equipment and audio settings stay on this device.
+          </Text>
+        </>
+      )}
+    </Page>
+  )
+}

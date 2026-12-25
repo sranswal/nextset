@@ -1,0 +1,13 @@
+{
+  "start": "Let's get moving. Start with an easy warm-up, then take the first set at your pace.",
+  "rest": "Set logged. Take a breather. I'll let you know when your rest is up.",
+  "ready": "Rest is up. Ready for the next set?",
+  "next": "That's one exercise done. Check what's up next.",
+  "last": "One set left here. Take your time.",
+  "progress": "That's more reps at the same weight than last time. Nice work!",
+  "done": "Session saved. You showed up today. That's what counts.",
+  "back": "Welcome back. Let's take it one set at a time.",
+  "half": "Halfway through the plan. How are you feeling?",
+  "goal": "You hit your weekly goal. That's consistency!",
+  "skipped": "Skipped. Pick up with the next set when you’re ready."
+}

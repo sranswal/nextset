@@ -1,0 +1,77 @@
+import { useEffect, useRef } from 'react'
+import { View, Text } from 'react-native'
+import { router, Redirect } from 'expo-router'
+import { Page, Head, Action, Plates, c, s } from '@/components/Kit'
+import {
+  useWorkoutStore as store,
+  getActiveWorkout,
+} from '@/stores/workoutStore'
+import { trainingDays } from '@/constants/training'
+import { useCoach } from '@/components/coach'
+export default function Summary() {
+  const st = store(),
+    p = st.prefs,
+    summary = st.lastCompletedWorkout
+  const days = trainingDays(st.history)
+  const hit =
+    days >= (p?.days ?? 3) && trainingDays(st.history.slice(0, -1)) < days
+  const { speak, line } = useCoach(),
+    played = useRef(false)
+  useEffect(() => {
+    if (summary?.totalSets && !played.current) {
+      played.current = true
+      speak(hit ? 'goal' : 'done', !!p?.voice)
+    }
+  }, [speak])
+  if (!summary || !p) return <Redirect href="/home" />
+  function home() {
+    st.resetWorkout()
+    router.replace('/home')
+  }
+  return (
+    <Page
+      footer={
+        <Action title="Back to today" icon="arrow-forward" onPress={home} />
+      }
+    >
+      <View style={{ alignItems: 'center', gap: 12 }}>
+        <Plates size={240} />
+        <Text style={[s.small, { color: c.primary }]}>
+          {summary.workoutName}
+        </Text>
+        <Head style={{ textAlign: 'center' }}>
+          {!summary.totalSets
+            ? 'No sets logged'
+            : hit
+              ? 'Goal reached!'
+              : 'Session saved.'}
+        </Head>
+        <Text style={[s.body, { textAlign: 'center' }]}>
+          {line || 'Only completed sets count toward your week.'}
+        </Text>
+      </View>
+      {!!summary.totalSets && (
+        <View style={[s.card, s.between]}>
+          {[
+            ['Minutes', summary.durationMinutes],
+            ['Exercises', summary.totalExercises],
+            ['Sets', summary.totalSets],
+          ].map(([k, v]) => (
+            <View key={k} style={{ alignItems: 'center' }}>
+              <Head style={{ color: c.primary }}>{v}</Head>
+              <Text style={s.small}>
+                {v === 1 ? k.toString().slice(0, -1) : k}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+      <View style={s.card}>
+        <Text style={s.sub}>
+          {days} of {p.days} training days this week
+        </Text>
+        <Text style={s.body}>Next session · {getActiveWorkout(st).name}</Text>
+      </View>
+    </Page>
+  )
+}

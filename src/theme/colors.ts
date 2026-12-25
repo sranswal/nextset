@@ -1,0 +1,1 @@
+export const colors={background:'#101112',surface:'#1B1D1F',surface2:'#26292B',card:'#1B1D1F',primary:'#DBFD59',primaryMuted:'#B4D648',text:'#F7F7F1',textMuted:'#ABAEB3',border:'#35383B',success:'#DBFD59',danger:'#FF947B',warning:'#FFBB76',lilac:'#C5B8FF'}
