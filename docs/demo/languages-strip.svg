@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 94" width="100%" height="94">
+  <rect width="960" height="94" rx="14" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4" />
+  <text x="24" y="28" fill="#475569" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" font-weight="800" letter-spacing="1.4">11 SUPPORTED LANGUAGES · VOICE LOGGING + AI COACHING + EXERCISE TRANSLATION</text>
+  <circle cx="932" cy="24" r="5" fill="#84CC16">
+    <animate attributeName="r" values="4;6.5;4" dur="1.8s" repeatCount="indefinite" />
+    <animate attributeName="opacity" values="1;0.4;1" dur="1.8s" repeatCount="indefinite" />
+  </circle>
+  <g font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="700">
+    <rect x="24" y="44" width="76" height="30" rx="15" fill="#D6FF3E" stroke="#BEF264" /><text x="62" y="63" text-anchor="middle" fill="#101014">हिन्दी · HI</text>
+    <rect x="108" y="44" width="84" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" /><text x="150" y="63" text-anchor="middle" fill="#0F172A">English · EN</text>
+    <rect x="200" y="44" width="80" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" /><text x="240" y="63" text-anchor="middle" fill="#0F172A">বাংলা · BN</text>
+    <rect x="288" y="44" width="78" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" /><text x="327" y="63" text-anchor="middle" fill="#0F172A">தமிழ் · TA</text>
+    <rect x="374" y="44" width="82" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" /><text x="415" y="63" text-anchor="middle" fill="#0F172A">తెలుగు · TE</text>
+    <rect x="464" y="44" width="82" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" /><text x="505" y="63" text-anchor="middle" fill="#0F172A">ಕನ್ನಡ · KN</text>
+    <rect x="554" y="44" width="88" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" /><text x="598" y="63" text-anchor="middle" fill="#0F172A">മലയാളം · ML</text>
+    <rect x="650" y="44" width="76" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" /><text x="688" y="63" text-anchor="middle" fill="#0F172A">मराठी · MR</text>
+    <rect x="734" y="44" width="76" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" /><text x="772" y="63" text-anchor="middle" fill="#0F172A">ગુજરાતી · GU</text>
+    <rect x="818" y="44" width="64" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" /><text x="850" y="63" text-anchor="middle" fill="#0F172A">ਪੰਜਾਬੀ</text>
+    <rect x="890" y="44" width="50" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" /><text x="915" y="63" text-anchor="middle" fill="#0F172A">ଓଡ଼ିଆ</text>
+  </g>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bgGlow" cx="35%" cy="25%" r="75%">
+      <stop offset="0%" stop-color="#1E2118" />
+      <stop offset="55%" stop-color="#111217" />
+      <stop offset="100%" stop-color="#0B0B0F" />
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bgGlow)" />
+  <!-- Canonical NextSet Progressive // Mark -->
+  <g transform="translate(206, 282) scale(18)">
+    <path fill="#D6FF3E" d="M0 24L10 2h8L8 24zM12 24L22 2h12L24 24z" />
+  </g>
+</svg>
