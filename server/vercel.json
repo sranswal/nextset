@@ -1,0 +1,29 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["bom1"],
+  "functions": {
+    "api/voice.js": { "maxDuration": 35 },
+    "api/coach.js": { "maxDuration": 35 },
+    "api/dictate.js": { "maxDuration": 35 },
+    "api/import-chart.js": { "maxDuration": 35 },
+    "api/suggest-plan.js": { "maxDuration": 35 },
+    "api/demo.js": { "maxDuration": 35 }
+  },
+  "rewrites": [
+    { "source": "/app/assets/node_modules/:path*", "destination": "/app/assets/vendor/:path*" },
+    { "source": "/voice/set", "destination": "/api/voice" },
+    { "source": "/voice/coach", "destination": "/api/coach" },
+    { "source": "/voice/dictate", "destination": "/api/dictate" },
+    { "source": "/voice/import-chart", "destination": "/api/import-chart" },
+    { "source": "/voice/suggest-plan", "destination": "/api/suggest-plan" },
+    { "source": "/voice/readiness", "destination": "/api/demo?action=readiness" },
+    { "source": "/demo/health", "destination": "/api/demo?action=health" },
+    { "source": "/demo/login", "destination": "/api/demo?action=login" },
+    { "source": "/demo/transcribe", "destination": "/api/demo?action=transcribe" },
+    { "source": "/demo/dictate", "destination": "/api/demo?action=dictate" },
+    { "source": "/demo/import-chart", "destination": "/api/demo?action=import-chart" },
+    { "source": "/demo/suggest-plan", "destination": "/api/demo?action=suggest-plan" },
+    { "source": "/demo/readiness", "destination": "/api/demo?action=readiness" },
+    { "source": "/demo/coach", "destination": "/api/demo?action=coach" }
+  ]
+}
