@@ -19,6 +19,12 @@ module.exports = ({ config }) => {
   }
   return {
     ...config,
+    ...(process.env.EXPO_WEB_SUBPATH === '1'
+      ? {
+          web: { ...config.web, bundler: 'metro', output: 'single' },
+          experiments: { ...config.experiments, baseUrl: '/app' },
+        }
+      : {}),
     extra: { ...config.extra, googleWebClientId, voiceEndpoint },
   }
 }

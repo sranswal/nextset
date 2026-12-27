@@ -1,5 +1,7 @@
 import { View, Text } from 'react-native'
+import Constants from 'expo-constants'
 import { router } from 'expo-router'
+import { resolveBro } from '@/constants/gymbro'
 import {
   Page,
   Head,
@@ -15,10 +17,11 @@ import {
 import {
   useWorkoutStore as store,
   getActiveWorkout,
+  resolveExercise,
 } from '@/stores/workoutStore'
 import { useAuthStore } from '@/stores/authStore'
 import { EXERCISES } from '@/constants/exercises'
-import { week } from '@/constants/training'
+import { smartRotationStatus, week } from '@/constants/training'
 import { newSessionId } from '@/services/workouts/workoutService'
 import { useEffect, useState } from 'react'
 
@@ -36,7 +39,48 @@ export default function Home() {
   const exercises = current.steps.filter((item) => item.type === 'exercise')
   const dates = week(state.history),
     count = dates.filter((d) => d.done).length
+  const rotationInfo = smartRotationStatus(state.history, p)
   const active = state.isWorkoutActive
+  const [checkingReadiness, setCheckingReadiness] = useState(false)
+
+  async function pickReadiness(level: 'fresh' | 'normal' | 'beat') {
+    const fallback =
+      level === 'beat'
+        ? 'Trimmed 1 set per lift & queued lighter variations — move clean today.'
+        : level === 'fresh'
+          ? 'Feeling fresh! Aim for +2.5 kg or 1 extra rep on your top sets.'
+          : ''
+    state.setReadiness(level, fallback)
+    if (level === 'normal') return
+    const voiceEndpoint = Constants.expoConfig?.extra?.voiceEndpoint as
+      | string
+      | undefined
+    if (!voiceEndpoint) return
+    const endpoint = voiceEndpoint.replace(/\/voice\/set$/, '/voice/readiness')
+    setCheckingReadiness(true)
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          readiness: level,
+          workoutName: current.name,
+          exercises: exercises.map(
+            (e) => resolveExercise(e.exerciseId)?.name ?? e.exerciseId,
+          ),
+          bro: resolveBro(p?.bro),
+        }),
+      })
+      if (res.ok) {
+        const data = (await res.json()) as { advice?: string }
+        if (data.advice) state.setReadiness(level, data.advice)
+      }
+    } catch {
+      /* Keep instant local fallback */
+    } finally {
+      setCheckingReadiness(false)
+    }
+  }
   function begin(quick = false) {
     if (!user) return
     if (!store.getState().isWorkoutActive) {
@@ -113,6 +157,56 @@ export default function Home() {
           <Icon name="arrow-forward" color={c.primary} />
         </Tap>
       </View>
+      {!active && (
+        <View style={[s.card, { gap: 8, paddingVertical: 12 }]}>
+          <View style={s.between}>
+            <Text style={s.small}>How are you feeling?</Text>
+            <Text style={[s.small, { color: c.lilac }]}>
+              {checkingReadiness ? 'Adjusting…' : '1-tap readiness'}
+            </Text>
+          </View>
+          <View style={[s.row, { gap: 8 }]}>
+            {(
+              [
+                ['fresh', '⚡ Fresh'],
+                ['normal', '👌 Normal'],
+                ['beat', '😮‍💨 Beat'],
+              ] as const
+            ).map(([key, label]) => {
+              const selected = state.readiness === key
+              return (
+                <Tap
+                  key={key}
+                  onPress={() => void pickReadiness(key)}
+                  style={{
+                    flex: 1,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingVertical: 9,
+                    borderRadius: 12,
+                    backgroundColor: selected ? c.primary : c.surface2,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: 'Bold',
+                      fontSize: 12,
+                      color: selected ? c.background : c.text,
+                    }}
+                  >
+                    {label}
+                  </Text>
+                </Tap>
+              )
+            })}
+          </View>
+          {!!state.readinessNote && (
+            <Text style={[s.body, { color: c.text, fontSize: 12 }]}>
+              {state.readinessNote}
+            </Text>
+          )}
+        </View>
+      )}
       {!active && (
         <View style={[s.row, { gap: 8 }]}>
           {[false, true].map((quick) => (
@@ -194,9 +288,11 @@ export default function Home() {
         <Text style={s.body}>
           {count >= p.days
             ? 'Weekly goal reached. Enjoy your recovery.'
-            : count
-              ? 'Every training day counts. Rest days are yours.'
-              : 'Your first set starts the week.'}
+            : rotationInfo.shifted
+              ? rotationInfo.message
+              : count
+                ? 'Every training day counts. Rest days are yours.'
+                : 'Your first set starts the week.'}
         </Text>
       </Tap>
       {!!(state.pending.length || state.syncMessage) && (
@@ -215,11 +311,9 @@ export default function Home() {
         <View key={i} style={s.row}>
           <Text style={[s.small, { color: c.lilac }]}>0{i + 1}</Text>
           <Text style={[s.sub, { fontSize: 15, flex: 1 }]}>
-            {
-              EXERCISES[
-                state.actualExerciseMap[item.exerciseId] || item.exerciseId
-              ]?.name
-            }
+            {resolveExercise(
+              state.actualExerciseMap[item.exerciseId] || item.exerciseId,
+            )?.name ?? item.exerciseId}
           </Text>
           <Text style={s.body}>
             {item.sets} × {item.reps}

@@ -1,10 +1,33 @@
 import { AppState } from 'react-native'
-import { doc, onSnapshot, setDoc } from '@react-native-firebase/firestore'
+import {
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  setDoc,
+} from '@react-native-firebase/firestore'
 import { sessionsRef } from '../firebase/client'
 import { useWorkoutStore as store, mergeSessions } from '@/stores/workoutStore'
 import type { Session } from '@/types/workout'
 
 export const newSessionId = (uid: string) => doc(sessionsRef(uid)).id
+
+export async function saveSessionNote(
+  uid: string,
+  sessionId: string,
+  note: string,
+) {
+  try {
+    await setDoc(doc(sessionsRef(uid), sessionId), { note }, { merge: true })
+  } catch {
+    /* Local history still preserves the note */
+  }
+}
+
+export async function deleteAllUserSessions(uid: string) {
+  const snap = await getDocs(sessionsRef(uid))
+  await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)))
+}
 
 export function syncWorkouts(uid: string) {
   const ref = sessionsRef(uid)

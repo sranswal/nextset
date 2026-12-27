@@ -1,5 +1,6 @@
 import { PROGRAMS } from '@/constants/workouts'
 import { EXERCISES } from '@/constants/exercises'
+import type { GymBroConfig } from '@/constants/gymbro'
 import type { WorkoutTemplate, ExerciseStep } from '@/types/program'
 import type { WorkoutHistoryItem } from '@/types/workout'
 
@@ -23,6 +24,9 @@ export type Preferences = {
   minutes: number
   gym: boolean
   voice: boolean
+  language?: string
+  userGender?: 'male' | 'female' | 'other'
+  bro?: GymBroConfig
 }
 export const defaults: Preferences = {
   name: '',
@@ -175,4 +179,45 @@ export function rotation(p: Preferences) {
   const all = choices(p)
   if (!p.gym || p.days < 4 || p.level === 'Beginner') return all.slice(0, 2)
   return p.days === 4 ? [all[2], all[3], all[0], all[1]] : all.slice(2, 7)
+}
+
+export type SmartRotationStatus = {
+  shifted: boolean
+  daysSinceLast: number
+  flexibleStreakWeeks: number
+  message: string
+}
+
+export function smartRotationStatus(
+  history: WorkoutHistoryItem[],
+  prefs: Preferences,
+  today = new Date(),
+): SmartRotationStatus {
+  const last = history.at(-1)
+  const daysSinceLast = last
+    ? Math.max(0, Math.floor((today.getTime() - Date.parse(last.completedAt)) / 86400000))
+    : 0
+  const idealGap = Math.max(1, Math.floor(7 / Math.max(1, prefs.days)))
+  const shifted = !!last && daysSinceLast > idealGap
+
+  // Count consecutive weeks meeting at least (prefs.days - 1) sessions so 1 missed day never breaks momentum
+  const minTarget = Math.max(1, prefs.days - 1)
+  let flexibleStreakWeeks = 0
+  for (let w = 0; w < 12; w++) {
+    const count = week(history, -w, today).filter((d) => d.done).length
+    if (w === 0) {
+      if (count >= minTarget) flexibleStreakWeeks++
+      continue
+    }
+    if (count >= minTarget) flexibleStreakWeeks++
+    else break
+  }
+
+  const message = shifted
+    ? `Missed-day shift active · Pick up smoothly (${daysSinceLast}d rest absorbed)`
+    : flexibleStreakWeeks >= 2
+      ? `${flexibleStreakWeeks}-week flexible streak active`
+      : 'Rotation on track'
+
+  return { shifted, daysSinceLast, flexibleStreakWeeks, message }
 }

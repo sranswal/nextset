@@ -1,0 +1,8 @@
+{
+  "name": "nextset-voice",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  }
+}

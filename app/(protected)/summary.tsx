@@ -1,7 +1,10 @@
-import { useEffect, useRef } from 'react'
-import { View, Text } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { View, Text, Share } from 'react-native'
 import { router, Redirect } from 'expo-router'
 import { Page, Head, Action, Plates, c, s } from '@/components/Kit'
+import { VoiceSet } from '@/components/VoiceSet'
+import { useAuthStore } from '@/stores/authStore'
+import { saveSessionNote } from '@/services/workouts/workoutService'
 import {
   useWorkoutStore as store,
   getActiveWorkout,
@@ -15,8 +18,9 @@ export default function Summary() {
   const days = trainingDays(st.history)
   const hit =
     days >= (p?.days ?? 3) && trainingDays(st.history.slice(0, -1)) < days
-  const { speak, line } = useCoach(),
+  const { speak, silence, line } = useCoach(),
     played = useRef(false)
+  const [note, setNote] = useState('')
   useEffect(() => {
     if (summary?.totalSets && !played.current) {
       played.current = true
@@ -66,12 +70,64 @@ export default function Summary() {
           ))}
         </View>
       )}
+      {!!summary.prs?.length && (
+        <View
+          style={[
+            s.card,
+            {
+              borderWidth: 1,
+              borderColor: c.primary,
+              gap: 6,
+            },
+          ]}
+        >
+          <Text style={[s.small, { color: c.primary }]}>
+            🏆 New personal records today
+          </Text>
+          <Text style={[s.body, { color: c.text }]}>
+            {summary.prs.join(' · ')}
+          </Text>
+        </View>
+      )}
       <View style={s.card}>
         <Text style={s.sub}>
           {days} of {p.days} training days this week
         </Text>
         <Text style={s.body}>Next session · {getActiveWorkout(st).name}</Text>
       </View>
+      <View style={s.card}>
+        <Text style={s.sub}>Workout note (Sarvam Dictate)</Text>
+        {!!note && <Text style={[s.body, { color: c.text }]}>{note}</Text>}
+        <VoiceSet
+          purpose="note"
+          languageCode={p.language}
+          onRecord={silence}
+          onLog={() => {}}
+          onNote={(text) => {
+            setNote(text)
+            st.saveLastNote(text)
+            const user = useAuthStore.getState().user
+            const last = st.history.at(-1)
+            if (user && !user.guest && last) {
+              void saveSessionNote(user.id, last.id, text)
+            }
+          }}
+        />
+      </View>
+      {!!summary.totalSets && (
+        <Action
+          secondary
+          title="Share workout"
+          icon="share-social-outline"
+          onPress={() => {
+            const msg =
+              `${summary.workoutName} · ${summary.durationMinutes} min · ${summary.totalSets} sets (${summary.totalExercises} exercises)` +
+              (note ? `\n“${note}”` : '') +
+              '\nTracked with NextSet'
+            void Share.share({ message: msg })
+          }}
+        />
+      )}
     </Page>
   )
 }

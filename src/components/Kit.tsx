@@ -134,14 +134,16 @@ export function Page({
 }
 export function Logo() {
   return (
-    <View style={[s.row, { gap: 8 }]}>
-      <Svg width={34} height={26} viewBox="0 0 34 26">
+    <View style={[s.row, { gap: 8, alignItems: 'center' }]}>
+      <Svg width={27} height={21} viewBox="0 0 34 26">
         <Path fill={c.primary} d="M0 24L10 2h8L8 24zM12 24L22 2h12L24 24z" />
       </Svg>
       <Text
         style={{
           fontFamily: 'Display',
           fontSize: 29,
+          lineHeight: 29,
+          includeFontPadding: false,
           color: c.text,
           letterSpacing: 0.5,
         }}
@@ -299,82 +301,59 @@ export function Bar({
   )
 }
 export function Plates({
-  size = 260,
+  size = 240,
   tint = c.primary,
 }: {
   size?: number
   tint?: string
 }) {
   return (
-    <Svg width={size} height={size * 0.78} viewBox="0 0 340 265">
+    <Svg width={size} height={size * 0.72} viewBox="0 0 320 230">
       <Defs>
-        {[
-          ['edge', '#53575D', '#0B0C0D', '#3C4146', '#080909'],
-          ['face', '#575B5D', '#252729', '#121314', '#3A3D42'],
-          ['metal', '#76777B', '#ECEEEA', '#52565A', '#B8BABB'],
-          ['lime', tint, tint, '#879B36', '#3A461B'],
-        ].map(([id, ...arr]) => (
-          <LinearGradient key={id} id={id} x1="0%" y1="0%" x2="30%" y2="100%">
-            {arr.map((v, i) => (
-              <Stop key={i} offset={i / 3} stopColor={v} />
-            ))}
-          </LinearGradient>
-        ))}
+        <LinearGradient id="dbBar" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor="#F3F4F6" />
+          <Stop offset="45%" stopColor="#9CA3AF" />
+          <Stop offset="100%" stopColor="#374151" />
+        </LinearGradient>
+        <LinearGradient id="dbPlate" x1="0%" y1="0%" x2="100%" y2="100%">
+          <Stop offset="0%" stopColor="#3F444E" />
+          <Stop offset="55%" stopColor="#1E2026" />
+          <Stop offset="100%" stopColor="#111216" />
+        </LinearGradient>
+        <LinearGradient id="dbRim" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0%" stopColor="#6B7280" />
+          <Stop offset="100%" stopColor="#1F2937" />
+        </LinearGradient>
       </Defs>
-      <G transform="rotate(-30 170 132)">
-        {[74, 106, 138, 170, 202, 234].map((x, i) => (
-          <G key={i} transform={'translate(' + x + ' 132)'}>
-            <Path
-              d="M0 -101H26 A57 101 0 1 1 26 101H0Z"
-              fill={i === 4 ? 'url(#lime)' : 'url(#edge)'}
-              stroke="#080909"
-              strokeWidth={1.4}
-            />
-            <Ellipse
-              rx={57}
-              ry={101}
-              cx={26}
-              fill="url(#face)"
-              stroke={i === 4 ? tint : '#606368'}
-              strokeWidth={2}
-            />
-            {i === 5 && (
-              <G transform="translate(26 0) scale(.565 1)">
-                <Circle r={90} fill="none" stroke="#0C0D0E" strokeWidth={7} />
-                <Circle r={85} fill="none" stroke="#5D6264" strokeWidth={1.5} />
-                {[0, 120, 240].map((a) => (
-                  <G key={a} transform={'rotate(' + a + ')'}>
-                    <Path
-                      d="M-39 -53 Q0 -79 39 -53"
-                      fill="none"
-                      stroke="#090A0A"
-                      strokeWidth={17}
-                      strokeLinecap="round"
-                    />
-                    <Path
-                      d="M-39 -44 Q0 -70 39 -44"
-                      fill="none"
-                      stroke="#626567"
-                      strokeWidth={2}
-                    />
-                  </G>
-                ))}
-                <Circle r={41} fill="url(#edge)" stroke="#696C6D" />
-                <Circle r={30} fill="url(#metal)" />
-                <Circle r={22} fill="#090A0B" />
-                <Label
-                  y={72}
-                  textAnchor="middle"
-                  fontWeight="bold"
-                  fill={tint}
-                  fontSize={20}
-                >
-                  20 KG
-                </Label>
-              </G>
-            )}
-          </G>
+      <G transform="rotate(-24 160 115)">
+        {/* Chrome knurled handle */}
+        <Rect x={82} y={104} width={156} height={22} rx={6} fill="url(#dbBar)" />
+        {/* Knurling texture */}
+        {[114, 126, 138, 150, 162, 174, 186, 198].map((kx) => (
+          <Line
+            key={kx}
+            x1={kx}
+            y1={106}
+            x2={kx}
+            y2={124}
+            stroke="#4B5563"
+            strokeWidth={1.5}
+            opacity={0.45}
+          />
         ))}
+        {/* Left collars & plates */}
+        <Rect x={72} y={96} width={12} height={38} rx={4} fill={tint} />
+        <Rect x={50} y={56} width={22} height={118} rx={8} fill="url(#dbPlate)" stroke="url(#dbRim)" strokeWidth={2} />
+        <Rect x={30} y={68} width={18} height={94} rx={7} fill="url(#dbPlate)" stroke="url(#dbRim)" strokeWidth={2} />
+        <Rect x={16} y={98} width={14} height={34} rx={5} fill="url(#dbBar)" />
+        {/* Right collars & plates */}
+        <Rect x={236} y={96} width={12} height={38} rx={4} fill={tint} />
+        <Rect x={248} y={56} width={22} height={118} rx={8} fill="url(#dbPlate)" stroke="url(#dbRim)" strokeWidth={2} />
+        <Rect x={272} y={68} width={18} height={94} rx={7} fill="url(#dbPlate)" stroke="url(#dbRim)" strokeWidth={2} />
+        <Rect x={290} y={98} width={14} height={34} rx={5} fill="url(#dbBar)" />
+        {/* Subtle top highlight on outer plates */}
+        <Line x1={55} y1={63} x2={55} y2={92} stroke="#9CA3AF" strokeWidth={2} strokeLinecap="round" opacity={0.35} />
+        <Line x1={253} y1={63} x2={253} y2={92} stroke="#9CA3AF" strokeWidth={2} strokeLinecap="round" opacity={0.35} />
       </G>
     </Svg>
   )

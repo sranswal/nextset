@@ -1,3 +1,9 @@
+export type ExerciseBest = {
+  weight: number
+  reps: number
+  est1RM: number
+}
+
 export type WorkoutHistoryItem = {
   id: string
 
@@ -6,6 +12,12 @@ export type WorkoutHistoryItem = {
   completedAt: string
 
   durationMinutes: number
+
+  note?: string
+
+  prs?: string[]
+
+  exerciseBests?: Record<string, ExerciseBest>
 }
 export type Session = WorkoutHistoryItem & {
   workoutId: string
