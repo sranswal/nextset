@@ -1,4 +1,25 @@
-const numerals = '०१२३४५६७८९'
+const digitRanges: [number, number][] = [
+  [0x0966, 0x096f], // Devanagari (hi, mr)
+  [0x09e6, 0x09ef], // Bengali (bn)
+  [0x0a66, 0x0a6f], // Gurmukhi (pa)
+  [0x0ae6, 0x0aef], // Gujarati (gu)
+  [0x0b66, 0x0b6f], // Odia (od)
+  [0x0be6, 0x0bef], // Tamil (ta)
+  [0x0c66, 0x0c6f], // Telugu (te)
+  [0x0ce6, 0x0cef], // Kannada (kn)
+  [0x0d66, 0x0d6f], // Malayalam (ml)
+]
+
+function normalizeDigits(input: string): string {
+  return input.replace(/[^\u0000-\u007f]/g, (ch) => {
+    const code = ch.charCodeAt(0)
+    for (const [start, end] of digitRanges) {
+      if (code >= start && code <= end) return String(code - start)
+    }
+    return ch
+  })
+}
+
 const words: Record<string, number> = {
   ek: 1,
   do: 2,
@@ -65,10 +86,7 @@ const words: Record<string, number> = {
 }
 
 export function parseSet(transcript: string) {
-  let phrase = transcript
-    .toLowerCase()
-    .normalize('NFC')
-    .replace(/[०-९]/g, (digit) => String(numerals.indexOf(digit)))
+  let phrase = normalizeDigits(transcript.toLowerCase().normalize('NFC'))
   if (
     /\b(?:lb|lbs|pounds?|not|actually|instead|or)\b|पाउंड|नहीं|नही|या\s/u.test(
       phrase,
@@ -80,12 +98,12 @@ export function parseSet(transcript: string) {
   )
   const weight = [
     ...phrase.matchAll(
-      /(\d+(?:[.,]\d+)?)\s*(?:kg\b|kgs\b|kilos?\b|kilograms?\b|किलो(?:ग्राम)?|के\s*जी)/gu,
+      /(\d+(?:[.,]\d+)?)\s*(?:kg\b|kgs\b|kilos?\b|kilograms?\b|किलो(?:ग्राम)?|के\s*जी|কেজি|কিলো|கிலோ|కిలో|ಕೆಜಿ|ಕಿಲೋ|കിലോ|किलो|કિલો|ਕਿਲੋ|କିଲୋ)/gu,
     ),
   ]
   const reps = [
     ...phrase.matchAll(
-      /(\d+(?:[.,]\d+)?)\s*(?:reps?\b|repetitions?\b|रेप्स?|रिप्स?)/gu,
+      /(\d+(?:[.,]\d+)?)\s*(?:reps?\b|repetitions?\b|रेप्स?|रिप्स?|রেপ্স?|ரெப்ஸ்|రెప్స్|ರೆಪ್ಸ್|റെപ്സ്|રેપ્સ|ਰੈਪਸ|ରେପ୍ସ)/gu,
     ),
   ]
   const numbers = phrase.match(/\d+(?:[.,]\d+)?/g) ?? []

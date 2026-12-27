@@ -5,6 +5,7 @@ import { router, Redirect, useIsFocused } from 'expo-router'
 import {
   useWorkoutStore as store,
   getActiveWorkout,
+  resolveExercise,
 } from '@/stores/workoutStore'
 import { EXERCISES } from '@/constants/exercises'
 import {
@@ -20,6 +21,8 @@ import {
   c,
 } from '@/components/Kit'
 import { useCoach, type Cue } from '@/components/coach'
+import { GymBroAvatar } from '@/components/GymBroAvatar'
+import { resolveBro } from '@/constants/gymbro'
 
 export default function Workout() {
   const st = store()
@@ -41,24 +44,36 @@ function Session() {
   const item = items[index]
   const planned = item.exerciseId
   const id = st.actualExerciseMap[planned] || planned
-  const exercise = EXERCISES[id]
+  const exercise = resolveExercise(id) ?? EXERCISES.leg_press
   const timed = id === 'plank'
   const previous = st.exerciseHistory[id]
+  const lastNote = [...st.history].reverse().find((h) => h.note)?.note
+  const lastSessionAt = st.history.at(-1)?.completedAt
+  const daysSinceLast = lastSessionAt
+    ? Math.floor((Date.now() - Date.parse(lastSessionAt)) / 86400000)
+    : undefined
+  const bro = resolveBro(p.bro)
   const prior = st.loggedSets[id]?.at(-1)
   const [weight, setWeight] = useState(''),
-    [reps, setReps] = useState('')
+    [reps, setReps] = useState(''),
+    [question, setQuestion] = useState('')
   const [swapping, swap] = useState(false)
-  const { speak, silence, line } = useCoach()
+  const { speak, askCoach, asking, silence, line, emotion } = useCoach()
   const focused = useIsFocused()
   const initial = useRef(true)
   const done = Object.values(st.loggedSets).flat().length
   const pos = items.slice(0, index).reduce((sum, x) => sum + x.sets, 0) + num
   const total = items.reduce((sum, x) => sum + x.sets, 0)
-  const options = [planned, ...EXERCISES[planned].variations].filter(
-    (x) =>
-      x !== id &&
-      EXERCISES[x] &&
-      (p.gym || EXERCISES[x].equipment === 'bodyweight'),
+  const plannedEx = resolveExercise(planned)
+  const options = [planned, ...(plannedEx?.variations ?? [])].filter(
+    (x) => {
+      const ex = resolveExercise(x)
+      return (
+        x !== id &&
+        ex &&
+        (p.gym || ex.equipment === 'bodyweight')
+      )
+    },
   )
   const next = items[index + 1]
   const [foreground, setForeground] = useState(
@@ -95,6 +110,21 @@ function Session() {
     const timer = setInterval(tick, 1000)
     return () => clearInterval(timer)
   }, [focused, foreground, rest, p.voice, num, item.sets, speak])
+  useEffect(() => {
+    if (!focused || rest || num !== 1 || (!previous && !lastNote)) return
+    void askCoach({
+      exercise: exercise.name,
+      previousWeight: previous?.lastWeight,
+      previousReps: previous?.lastReps,
+      lastNote,
+      mode: 'preview',
+      languageCode: p.language,
+      userGender: p.userGender,
+      bro,
+      daysSinceLast,
+      audible: false,
+    })
+  }, [id, num])
   function clear() {
     Keyboard.dismiss()
     setWeight('')
@@ -146,6 +176,20 @@ function Session() {
       silence()
       speak('skipped', false)
     }
+    void askCoach({
+      exercise: exercise.name,
+      weight: skip ? undefined : w,
+      reps: skip ? undefined : r,
+      previousWeight: previous?.lastWeight,
+      previousReps: previous?.lastReps,
+      lastNote,
+      mode: skip ? 'roast' : 'post-set',
+      languageCode: p.language,
+      userGender: p.userGender,
+      bro,
+      daysSinceLast,
+      audible: p.voice,
+    })
   }
   function toggle() {
     const voice = !p.voice
@@ -236,7 +280,7 @@ function Session() {
                 st.replaceExercise(planned, x)
               }}
             >
-              <Text style={s.link}>{EXERCISES[x].name}</Text>
+              <Text style={s.link}>{resolveExercise(x)?.name ?? x}</Text>
             </Tap>
           ))}
         </View>
@@ -315,9 +359,11 @@ function Session() {
               icon="checkmark"
               onPress={() => advance()}
             />
-            {!timed && focused && foreground && (
+            {!timed && focused && (
               <VoiceSet
                 key={st.activeSessionId + ':' + index + ':' + num + ':' + id}
+                languageCode={p.language}
+                exercise={exercise.name}
                 onRecord={silence}
                 onLog={(weight, reps) => advance(undefined, { weight, reps })}
               />
@@ -333,16 +379,91 @@ function Session() {
           </View>
         </>
       )}
-      <View style={[s.card, s.row]}>
-        <Icon name="pulse" color={c.lilac} size={27} />
-        <Text style={[s.body, { flex: 1, color: c.text }]}>
-          {line || 'Take this set at your own pace.'}
-        </Text>
-      </View>
+      <GymBroAvatar bro={bro} emotion={emotion} line={line} asking={asking} />
+      {rest && (
+        <View style={{ gap: 8 }}>
+          <VoiceSet
+            purpose="ask"
+            languageCode={p.language}
+            exercise={exercise.name}
+            onRecord={silence}
+            onLog={() => {}}
+            onNote={(q) => {
+              void askCoach({
+                exercise: exercise.name,
+                weight: prior?.weight ?? previous?.lastWeight,
+                reps: prior?.reps ?? previous?.lastReps,
+                previousWeight: previous?.lastWeight,
+                previousReps: previous?.lastReps,
+                lastNote,
+                mode: 'ask',
+                languageCode: p.language,
+                userGender: p.userGender,
+                bro,
+                daysSinceLast,
+                question: q,
+                audible: p.voice,
+              })
+            }}
+          />
+          <View style={s.row}>
+            <Field
+              style={{ flex: 1, height: 46, paddingVertical: 0 }}
+              placeholder="Or type a question…"
+              value={question}
+              onChangeText={setQuestion}
+              returnKeyType="send"
+              onSubmitEditing={() => {
+                const q = question.trim()
+                if (!q || asking) return
+                setQuestion('')
+                void askCoach({
+                  exercise: exercise.name,
+                  weight: prior?.weight ?? previous?.lastWeight,
+                  reps: prior?.reps ?? previous?.lastReps,
+                  previousWeight: previous?.lastWeight,
+                  previousReps: previous?.lastReps,
+                  languageCode: p.language,
+                  question: q,
+                  audible: p.voice,
+                })
+              }}
+            />
+            <Tap
+              onPress={() => {
+                const q = question.trim()
+                if (!q || asking) return
+                setQuestion('')
+                void askCoach({
+                  exercise: exercise.name,
+                  weight: prior?.weight ?? previous?.lastWeight,
+                  reps: prior?.reps ?? previous?.lastReps,
+                  previousWeight: previous?.lastWeight,
+                  previousReps: previous?.lastReps,
+                  languageCode: p.language,
+                  question: q,
+                  audible: p.voice,
+                })
+              }}
+              style={{
+                backgroundColor: c.lilac,
+                paddingHorizontal: 16,
+                height: 46,
+                borderRadius: 999,
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: c.background, fontFamily: 'Bold' }}>
+                Ask
+              </Text>
+            </Tap>
+          </View>
+        </View>
+      )}
       <Text style={s.body}>
         {done} sets logged
         {next
-          ? '    ·    Up next   ' + EXERCISES[next.exerciseId].name
+          ? '    ·    Up next   ' + (resolveExercise(next.exerciseId)?.name ?? next.exerciseId)
           : '    ·    Final exercise'}
       </Text>
       <Tap onPress={finish}>

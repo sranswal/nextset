@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { PROGRAMS } from '@/constants/workouts'
 import { EXERCISES } from '@/constants/exercises'
-import type { ExerciseId } from '@/types/exercise'
+import type { Exercise, ExerciseId } from '@/types/exercise'
 import { storage } from '@/services/storage/mmkv'
 import type { Session, WorkoutHistoryItem } from '@/types/workout'
 
@@ -46,6 +46,19 @@ type ExercisePerformance = {
 
 export const getActiveWorkout = (state: WorkoutStore) => {
   if (state.frozen) return state.frozen
+  const custom = state.customWorkouts?.find(
+    (w) => w.id === state.activeWorkoutId,
+  )
+  if (custom) {
+    return state.quick
+      ? {
+          ...custom,
+          steps: custom.steps
+            .slice(0, 2)
+            .map((s) => (s.type === 'exercise' ? { ...s, sets: 1 } : s)),
+        }
+      : custom
+  }
   if (state.prefs) return plan(state.prefs, state.activeWorkoutId, state.quick)
   const program = PROGRAMS[state.activeProgramId]
   return program.workouts.find(
@@ -74,8 +87,21 @@ type WorkoutStore = {
   loggedSets: { [exerciseId: string]: LoggedSet[] }
   exerciseHistory: { [exerciseId: string]: ExercisePerformance }
   actualExerciseMap: { [plannedExerciseId: string]: ExerciseId }
+  customWorkouts: WorkoutTemplate[]
+  customExercises: Record<string, Exercise>
   pending: Session[]
   syncMessage: string
+  addCustomExercise: (
+    name: string,
+    equipment?: 'bodyweight' | 'gym',
+    variationOf?: string,
+  ) => string
+  addCustomWorkout: (
+    name: string,
+    items: { name: string; sets: number; reps: string }[],
+  ) => string
+  removeCustomWorkout: (id: string) => void
+  saveLastNote: (note: string) => void
   startWorkout: (id: string) => void
   logSet: (weight: string, reps: string, restAfterExercise?: boolean) => void
   skipSet: () => void
@@ -127,8 +153,103 @@ export const useWorkoutStore = create<WorkoutStore>()(
       loggedSets: {},
       exerciseHistory: {},
       actualExerciseMap: {},
+      customWorkouts: [],
+      customExercises: {},
       pending: [],
       syncMessage: '',
+      addCustomExercise: (name, equipment = 'gym', variationOf) => {
+        const id =
+          'cx_' +
+          name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_|_$/g, '')
+            .slice(0, 24) +
+          '_' +
+          Date.now().toString(36)
+        const base = variationOf ? EXERCISES[variationOf] : undefined
+        const exercise: Exercise = {
+          id,
+          name: name.trim().slice(0, 50),
+          category: base?.category ?? 'core',
+          variations: base ? [base.id, ...base.variations] : [],
+          equipment: equipment === 'bodyweight' ? 'bodyweight' : 'dumbbell',
+        }
+        set((state) => ({
+          customExercises: { ...(state.customExercises ?? {}), [id]: exercise },
+        }))
+        return id
+      },
+      addCustomWorkout: (name, items) => {
+        const all = Object.values(EXERCISES)
+        const matchExercise = (raw: string): ExerciseId => {
+          const q = raw.toLowerCase().trim()
+          const exact = all.find((e) => e.name.toLowerCase() === q)
+          if (exact) return exact.id
+          const custom = Object.values(get().customExercises ?? {}).find(
+            (e) => e.name.toLowerCase() === q,
+          )
+          if (custom) return custom.id
+          const partial = all.find(
+            (e) =>
+              q.includes(e.name.toLowerCase()) ||
+              e.name.toLowerCase().includes(q),
+          )
+          if (partial) return partial.id
+          return get().addCustomExercise(
+            raw,
+            get().prefs?.gym === false ? 'bodyweight' : 'gym',
+          )
+        }
+        const id = 'custom-' + Date.now()
+        const steps = items.slice(0, 8).map((item, i) => ({
+          id: `${id}-step-${i}`,
+          type: 'exercise' as const,
+          exerciseId: matchExercise(item.name),
+          sets: Math.max(1, Math.min(6, item.sets || 3)),
+          reps: item.reps || '8-12',
+          restSeconds: 75,
+        }))
+        const template: WorkoutTemplate = {
+          id,
+          name: name.trim() || 'Custom Plan',
+          estimatedDuration: Math.max(15, steps.length * 8),
+          steps,
+        }
+        set((state) => ({
+          customWorkouts: [...(state.customWorkouts ?? []), template],
+          activeWorkoutId: id,
+          currentExerciseIndex: 0,
+          currentSetNumber: 1,
+          actualExerciseMap: {},
+        }))
+        return id
+      },
+      removeCustomWorkout: (id) =>
+        set((state) => ({
+          customWorkouts: (state.customWorkouts ?? []).filter(
+            (w) => w.id !== id,
+          ),
+          ...(state.activeWorkoutId === id
+            ? { activeWorkoutId: 'upper_strength' }
+            : {}),
+        })),
+      saveLastNote: (note) =>
+        set((state) => {
+          const last = state.history.at(-1)
+          if (!last) return {}
+          const clean = note.trim().slice(0, 500)
+          if (!clean) return {}
+          return {
+            history: [
+              ...state.history.slice(0, -1),
+              { ...last, note: clean },
+            ],
+            pending: state.pending.map((p) =>
+              p.id === last.id ? { ...p, note: clean } : p,
+            ),
+          }
+        }),
       startWorkout: (id) =>
         set({
           activeSessionId: id,
@@ -375,6 +496,10 @@ export const useWorkoutStore = create<WorkoutStore>()(
     },
   ),
 )
+export function resolveExercise(id: string): Exercise | undefined {
+  return EXERCISES[id] || useWorkoutStore.getState().customExercises?.[id]
+}
+
 export function switchWorkoutAccount(uid?: string, localOnly = false) {
   const persist = useWorkoutStore.persist
   persist.setOptions({ name: 'nextset-signed-out' })
@@ -393,8 +518,14 @@ export function mergeSessions(state: WorkoutStore, sessions: Session[]) {
   for (const item of sessions) {
     if (byId.has(item.id) || typeof item.completedAt !== 'string' || !item.sets)
       continue
-    const { id, workoutName, completedAt, durationMinutes } = item
-    byId.set(id, { id, workoutName, completedAt, durationMinutes })
+    const { id, workoutName, completedAt, durationMinutes, note } = item
+    byId.set(id, {
+      id,
+      workoutName,
+      completedAt,
+      durationMinutes,
+      ...(note ? { note } : {}),
+    })
     for (const [key, sets] of Object.entries(item.sets)) {
       if (!Array.isArray(sets)) continue
       const last = sets.at(-1)

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Platform, Text, View } from 'react-native'
 import Constants from 'expo-constants'
 import {
   requestRecordingPermissionsAsync,
@@ -11,17 +11,68 @@ import { Action, s } from '@/components/Kit'
 import { auth } from '@/services/firebase/client'
 import { parseSet } from '@/services/voice/parseSet'
 
+function postAudio(
+  endpoint: string,
+  token: string,
+  form: FormData,
+  signal: AbortSignal,
+): Promise<{ ok: boolean; data: { transcript?: string; error?: string } }> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(Error('Request aborted.'))
+      return
+    }
+    const xhr = new XMLHttpRequest()
+    const onAbort = () => xhr.abort()
+    signal.addEventListener('abort', onAbort, { once: true })
+    xhr.open('POST', endpoint)
+    xhr.setRequestHeader('Authorization', 'Bearer ' + token)
+    xhr.onload = () => {
+      signal.removeEventListener('abort', onAbort)
+      try {
+        const data = JSON.parse(xhr.responseText || '{}')
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300, data })
+      } catch {
+        reject(Error('Speech is unavailable.'))
+      }
+    }
+    xhr.onerror = () => {
+      signal.removeEventListener('abort', onAbort)
+      reject(Error('Couldn’t reach speech service.'))
+    }
+    xhr.onabort = () => {
+      signal.removeEventListener('abort', onAbort)
+      reject(Error('Request timed out.'))
+    }
+    xhr.send(form)
+  })
+}
+
 export function VoiceSet({
   onLog,
   onRecord,
+  languageCode,
+  exercise,
+  purpose = 'set',
+  onNote,
 }: {
   onLog: (weight: string, reps: string) => void
   onRecord: () => void
+  languageCode?: string
+  exercise?: string
+  purpose?: 'set' | 'note' | 'ask'
+  onNote?: (text: string) => void
 }) {
-  const endpoint = Constants.expoConfig?.extra?.voiceEndpoint as
+  const voiceEndpoint = Constants.expoConfig?.extra?.voiceEndpoint as
     | string
     | undefined
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY)
+  const endpoint = voiceEndpoint
+    ? voiceEndpoint.replace(/\/voice\/set$/, '/voice/dictate')
+    : undefined
+  const recorder = useAudioRecorder({
+    ...RecordingPresets.HIGH_QUALITY,
+    isMeteringEnabled: true,
+  })
   const [phase, setPhase] = useState<
     'idle' | 'preparing' | 'recording' | 'sending'
   >('idle')
@@ -31,6 +82,9 @@ export function VoiceSet({
   const alive = useRef(true)
   const recording = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const vad = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
+  const heardSpeech = useRef(false)
+  const silentSince = useRef(0)
   const request = useRef<AbortController | undefined>(undefined)
   const fresh = useRef(0)
 
@@ -40,6 +94,7 @@ export function VoiceSet({
       alive.current = false
       fresh.current++
       clearTimeout(timer.current)
+      clearInterval(vad.current)
       request.current?.abort()
       if (recording.current) {
         recording.current = false
@@ -57,6 +112,7 @@ export function VoiceSet({
     if (!recording.current) return
     recording.current = false
     clearTimeout(timer.current)
+    clearInterval(vad.current)
     setPhase('sending')
     const attempt = fresh.current
     const active = () => alive.current && fresh.current === attempt
@@ -73,26 +129,54 @@ export function VoiceSet({
       if (!uri || !token || !endpoint)
         throw Error('Couldn’t send this recording.')
       const form = new FormData()
-      form.append('file', {
-        uri,
-        name: 'set.m4a',
-        type: 'audio/mp4',
-      } as unknown as Blob)
+      if (Platform.OS === 'web') {
+        const blob = await (await fetch(uri)).blob()
+        form.append('file', blob, 'set.webm')
+      } else {
+        form.append('file', {
+          uri,
+          name: 'set.m4a',
+          type: 'audio/mp4',
+        } as unknown as Blob)
+      }
+      if (languageCode) form.append('language_code', languageCode)
+      if (exercise) form.append('exercise', exercise)
+      form.append('purpose', purpose)
       const controller = new AbortController()
       request.current = controller
       timeout = setTimeout(() => controller.abort(), 30000)
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + token },
-        body: form,
-        signal: controller.signal,
-      })
-      const data = await response.json()
+      let ok = false
+      let data: { transcript?: string; text?: string; error?: string } = {}
+      if (Platform.OS === 'web') {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token },
+          body: form,
+          signal: controller.signal,
+        })
+        ok = res.ok
+        data = await res.json()
+      } else {
+        const r = await postAudio(endpoint, token, form, controller.signal)
+        ok = r.ok
+        data = r.data
+      }
       if (!active()) return
-      if (!response.ok) throw Error(data.error || 'Speech is unavailable.')
-      const heard = typeof data.transcript === 'string' ? data.transcript : ''
-      const parsed = parseSet(heard)
+      if (!ok) throw Error(data.error || 'Speech is unavailable.')
+      const rawData = data as { text?: string; transcript?: string }
+      const heard =
+        typeof rawData.text === 'string'
+          ? rawData.text
+          : typeof rawData.transcript === 'string'
+            ? rawData.transcript
+            : ''
       setTranscript(heard)
+      if (purpose !== 'set') {
+        if (heard && onNote) onNote(heard)
+        else if (!heard) setMessage('Didn’t catch that. Try again.')
+        return
+      }
+      const parsed = parseSet(heard)
       setDraft(parsed)
       if (!parsed)
         setMessage(
@@ -143,8 +227,22 @@ export function VoiceSet({
         onRecord()
         recorder.record()
         recording.current = true
+        heardSpeech.current = false
+        silentSince.current = 0
         setPhase('recording')
         timer.current = setTimeout(() => void stop(), 10000)
+        vad.current = setInterval(() => {
+          if (!recording.current) return
+          const db = recorder.getStatus().metering
+          if (typeof db !== 'number') return
+          if (db > -36) {
+            heardSpeech.current = true
+            silentSince.current = 0
+          } else if (heardSpeech.current && db < -42) {
+            if (!silentSince.current) silentSince.current = Date.now()
+            else if (Date.now() - silentSince.current > 1400) void stop()
+          }
+        }, 250)
       } catch (error) {
         await setAudioModeAsync({ allowsRecording: false }).catch(() => {})
         throw error
@@ -169,14 +267,18 @@ export function VoiceSet({
               ? 'Listening back…'
               : phase === 'preparing'
                 ? 'Starting microphone…'
-                : 'Say your set'
+                : purpose === 'note'
+                  ? 'Dictate workout note'
+                  : purpose === 'ask'
+                    ? 'Talk to gym bro'
+                    : 'Say your set'
         }
         disabled={phase === 'sending' || phase === 'preparing'}
         onPress={phase === 'recording' ? stop : start}
       />
       <Text style={s.body}>
         {phase === 'recording'
-          ? 'Recording · up to 10 seconds'
+          ? 'Listening · auto-stops when you finish speaking'
           : 'Try “Bees kilo, dus reps.” Audio is sent to Sarvam for transcription.'}
       </Text>
       {!!transcript && <Text style={s.body}>Heard “{transcript}”</Text>}

@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import { Tabs } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 
@@ -11,6 +12,9 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: '#161719',
           borderTopColor: '#222',
+          ...(Platform.OS === 'web'
+            ? { height: 64, paddingBottom: 10, paddingTop: 6 }
+            : {}),
         },
         tabBarActiveTintColor: '#DBFD59',
         tabBarInactiveTintColor: '#A5A7AD',

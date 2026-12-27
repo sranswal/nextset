@@ -46,6 +46,9 @@ export default function History() {
                     day: 'numeric',
                   })}
                 </Text>
+                {!!h.note && (
+                  <Text style={[s.body, { color: c.lilac }]}>“{h.note}”</Text>
+                )}
               </View>
               <Icon name="checkmark-circle" color={c.primary} />
             </View>

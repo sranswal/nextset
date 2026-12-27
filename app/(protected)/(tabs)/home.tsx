@@ -15,6 +15,7 @@ import {
 import {
   useWorkoutStore as store,
   getActiveWorkout,
+  resolveExercise,
 } from '@/stores/workoutStore'
 import { useAuthStore } from '@/stores/authStore'
 import { EXERCISES } from '@/constants/exercises'
@@ -215,11 +216,9 @@ export default function Home() {
         <View key={i} style={s.row}>
           <Text style={[s.small, { color: c.lilac }]}>0{i + 1}</Text>
           <Text style={[s.sub, { fontSize: 15, flex: 1 }]}>
-            {
-              EXERCISES[
-                state.actualExerciseMap[item.exerciseId] || item.exerciseId
-              ]?.name
-            }
+            {resolveExercise(
+              state.actualExerciseMap[item.exerciseId] || item.exerciseId,
+            )?.name ?? item.exerciseId}
           </Text>
           <Text style={s.body}>
             {item.sets} × {item.reps}

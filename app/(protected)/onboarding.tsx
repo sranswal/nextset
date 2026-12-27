@@ -13,6 +13,12 @@ import {
   type Preferences,
 } from '@/constants/training'
 import {
+  BRO_PERSONALITIES,
+  BRO_TIERS,
+  defaultBro,
+  resolveBro,
+} from '@/constants/gymbro'
+import {
   Page,
   Head,
   Action,
@@ -292,6 +298,79 @@ export default function Onboarding() {
               title="Preview voice"
               onPress={() => speak('start', true)}
             />
+          </View>
+          <View style={s.card}>
+            <Text style={s.sub}>Your Gym Bro</Text>
+            <Text style={s.small}>Your gender</Text>
+            {options(
+              ['Male', 'Female', 'Other'],
+              p.userGender === 'female'
+                ? 'Female'
+                : p.userGender === 'other'
+                  ? 'Other'
+                  : 'Male',
+              (v) =>
+                change({
+                  userGender:
+                    v === 'Female'
+                      ? 'female'
+                      : v === 'Other'
+                        ? 'other'
+                        : 'male',
+                }),
+            )}
+            <Text style={s.small}>Gym Bro gender</Text>
+            {options(
+              ['Male', 'Female'],
+              resolveBro(p.bro).broGender === 'female' ? 'Female' : 'Male',
+              (v) => {
+                const g = v === 'Female' ? 'female' : 'male'
+                const cur = resolveBro(p.bro)
+                const isDefaultName =
+                  cur.broName === 'Kabir' || cur.broName === 'Rhea'
+                change({
+                  bro: {
+                    ...cur,
+                    broGender: g,
+                    broName: isDefaultName ? defaultBro(g).broName : cur.broName,
+                    broAvatar: g === 'female' ? 'avatar_5' : 'avatar_1',
+                  },
+                })
+              },
+            )}
+            <Text style={s.small}>Gym Bro name</Text>
+            <Field
+              placeholder="Kabir or Rhea"
+              value={resolveBro(p.bro).broName}
+              onChangeText={(broName) =>
+                change({ bro: { ...resolveBro(p.bro), broName } })
+              }
+            />
+            <Text style={s.small}>Personality</Text>
+            {options(
+              BRO_PERSONALITIES.map((x) => x.label),
+              BRO_PERSONALITIES.find(
+                (x) => x.id === resolveBro(p.bro).broPersonality,
+              )?.label ?? 'Tough Love',
+              (label) => {
+                const found = BRO_PERSONALITIES.find((x) => x.label === label)
+                if (found)
+                  change({
+                    bro: { ...resolveBro(p.bro), broPersonality: found.id },
+                  })
+              },
+            )}
+            <Text style={s.small}>Strength level</Text>
+            {options(
+              BRO_TIERS.map((x) => x.label),
+              BRO_TIERS.find((x) => x.id === resolveBro(p.bro).broTier)?.label ??
+                'Stronger than me',
+              (label) => {
+                const found = BRO_TIERS.find((x) => x.label === label)
+                if (found)
+                  change({ bro: { ...resolveBro(p.bro), broTier: found.id } })
+              },
+            )}
           </View>
           <Text style={s.small}>Your first week</Text>
           <Head style={{ fontSize: 35, lineHeight: 38, color: c.primary }}>

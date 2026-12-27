@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View, Text, Alert } from 'react-native'
+import { View, Text, Alert, Platform } from 'react-native'
 import { router } from 'expo-router'
 import {
   signInWithEmailAndPassword,
@@ -102,7 +102,29 @@ export function Access({ signup = false }: { signup?: boolean }) {
           disabled={busy}
           onPress={() => submit()}
         />
-        <GoogleLogin busy={busy} setBusy={setBusy} />
+        {Platform.OS === 'web' && !signup && (
+          <Action
+            secondary
+            title={busy ? 'Signing in…' : 'Continue as Demo User (1-click)'}
+            icon="flash"
+            disabled={busy}
+            onPress={async () => {
+              setBusy(true)
+              try {
+                await signInWithEmailAndPassword(
+                  auth,
+                  'shubhamgivesdemo@gmail.com',
+                  '12345678',
+                )
+              } catch {
+                Alert.alert('Demo sign-in failed', 'Try again in a moment.')
+              } finally {
+                setBusy(false)
+              }
+            }}
+          />
+        )}
+        {Platform.OS !== 'web' && <GoogleLogin busy={busy} setBusy={setBusy} />}
         <View style={s.between}>
           <Tap onPress={() => router.replace(signup ? '/login' : '/signup')}>
             <Text style={s.link}>

@@ -1,5 +1,6 @@
 import { PROGRAMS } from '@/constants/workouts'
 import { EXERCISES } from '@/constants/exercises'
+import type { GymBroConfig } from '@/constants/gymbro'
 import type { WorkoutTemplate, ExerciseStep } from '@/types/program'
 import type { WorkoutHistoryItem } from '@/types/workout'
 
@@ -23,6 +24,9 @@ export type Preferences = {
   minutes: number
   gym: boolean
   voice: boolean
+  language?: string
+  userGender?: 'male' | 'female' | 'other'
+  bro?: GymBroConfig
 }
 export const defaults: Preferences = {
   name: '',

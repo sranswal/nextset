@@ -6,6 +6,8 @@ export type WorkoutHistoryItem = {
   completedAt: string
 
   durationMinutes: number
+
+  note?: string
 }
 export type Session = WorkoutHistoryItem & {
   workoutId: string
