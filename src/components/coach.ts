@@ -65,6 +65,9 @@ export function useCoach() {
   const speak = useCallback(
     (id: Cue, audible: boolean) => {
       setLine(cues[id])
+      const hasLiveVoice =
+        !!Constants.expoConfig?.extra?.voiceEndpoint && !!auth.currentUser
+      if (hasLiveVoice) return
       try {
         player.pause()
         if (audible && id !== 'skipped') {
@@ -151,6 +154,18 @@ export function useCoach() {
     } catch {}
   }, [player])
 
+  const playAudio = useCallback(
+    (audioBase64?: string | null) => {
+      if (!audioBase64) return
+      try {
+        player.pause()
+        player.replace({ uri: 'data:audio/wav;base64,' + audioBase64 })
+        player.play()
+      } catch {}
+    },
+    [player],
+  )
+
   useFocusEffect(useCallback(() => silence, [silence]))
-  return { speak, askCoach, asking, silence, line, emotion }
+  return { speak, askCoach, asking, silence, playAudio, line, emotion }
 }

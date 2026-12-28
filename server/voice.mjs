@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { handleVoice } from './voice-handler.mjs'
 import { handleDemo } from './demo-handler.mjs'
-import { handleDictate, handleDocumentImport, handleReadiness, handleSuggestPlan } from './sarvam-extras.mjs'
+import { handleAssistant, handleDictate, handleDocumentImport, handleReadiness, handleSuggestPlan } from './sarvam-extras.mjs'
 
 const sarvamKey = process.env.SARVAM_API_KEY
 const project = JSON.parse(
@@ -38,6 +38,9 @@ const server = createServer((request, response) => {
   }
   if (path === '/voice/readiness' || path === '/demo/readiness') {
     return handleReadiness(request, response, sarvamKey)
+  }
+  if (path === '/voice/assistant' || path === '/demo/assistant') {
+    return handleAssistant(request, response, sarvamKey)
   }
   if (path === '/demo/health') {
     return handleDemo(request, response, { sarvamKey, firebaseKey, action: 'health' })

@@ -1,7 +1,9 @@
-import { View, Text } from 'react-native'
+import { Image, View, Text } from 'react-native'
 import Constants from 'expo-constants'
 import { router } from 'expo-router'
+import { AVATARS, AVATAR_IDS } from '@/constants/avatars'
 import { resolveBro } from '@/constants/gymbro'
+import { GymBroAvatar } from '@/components/GymBroAvatar'
 import {
   Page,
   Head,
@@ -23,7 +25,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { EXERCISES } from '@/constants/exercises'
 import { smartRotationStatus, week } from '@/constants/training'
 import { newSessionId } from '@/services/workouts/workoutService'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export default function Home() {
   const state = store(),
@@ -42,16 +44,21 @@ export default function Home() {
   const rotationInfo = smartRotationStatus(state.history, p)
   const active = state.isWorkoutActive
   const [checkingReadiness, setCheckingReadiness] = useState(false)
+  const readinessSeq = useRef(0)
 
   async function pickReadiness(level: 'fresh' | 'normal' | 'beat') {
+    const seq = ++readinessSeq.current
     const fallback =
       level === 'beat'
         ? 'Trimmed 1 set per lift & queued lighter variations — move clean today.'
         : level === 'fresh'
           ? 'Feeling fresh! Aim for +2.5 kg or 1 extra rep on your top sets.'
-          : ''
+          : 'Normal readiness — full planned sets & weights active.'
     state.setReadiness(level, fallback)
-    if (level === 'normal') return
+    if (level === 'normal') {
+      setCheckingReadiness(false)
+      return
+    }
     const voiceEndpoint = Constants.expoConfig?.extra?.voiceEndpoint as
       | string
       | undefined
@@ -71,14 +78,16 @@ export default function Home() {
           bro: resolveBro(p?.bro),
         }),
       })
-      if (res.ok) {
+      if (res.ok && readinessSeq.current === seq) {
         const data = (await res.json()) as { advice?: string }
-        if (data.advice) state.setReadiness(level, data.advice)
+        if (data.advice && readinessSeq.current === seq) {
+          state.setReadiness(level, data.advice)
+        }
       }
     } catch {
       /* Keep instant local fallback */
     } finally {
-      setCheckingReadiness(false)
+      if (readinessSeq.current === seq) setCheckingReadiness(false)
     }
   }
   function begin(quick = false) {
@@ -96,11 +105,24 @@ export default function Home() {
     <Page tab>
       <View style={s.between}>
         <Logo />
-        <Round
+        <Tap
           label="My profile"
-          name="person-outline"
           onPress={() => router.push('/profile')}
-        />
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            overflow: 'hidden',
+            borderWidth: 2,
+            borderColor: c.primary,
+            backgroundColor: c.lilac,
+          }}
+        >
+          <Image
+            source={AVATARS[AVATAR_IDS.find((i) => i === p.avatar) ?? 'avatar_1']}
+            style={{ width: 40, height: 40, borderRadius: 20 }}
+          />
+        </Tap>
       </View>
       <View style={{ gap: 8 }}>
         <Text style={[s.small, { color: c.primary }]}>
@@ -237,6 +259,22 @@ export default function Home() {
           ))}
         </View>
       )}
+      <Tap onPress={() => router.push('/edit-profile')}>
+        <GymBroAvatar
+          bro={resolveBro(p.bro)}
+          emotion={
+            state.readiness === 'fresh'
+              ? 'hyped'
+              : state.readiness === 'beat'
+                ? 'focused'
+                : 'proud'
+          }
+          line={
+            state.readinessNote ||
+            `Tap the center mic anytime to talk with ${resolveBro(p.bro).broName}, or tap here to customize.`
+          }
+        />
+      </Tap>
       <Tap style={s.card} onPress={() => router.push('/analytics')}>
         <View style={s.between}>
           <Text style={s.sub}>This week</Text>
@@ -316,7 +354,10 @@ export default function Home() {
             )?.name ?? item.exerciseId}
           </Text>
           <Text style={s.body}>
-            {item.sets} × {item.reps}
+            {(state.readiness === 'beat' && !active
+              ? Math.max(1, item.sets - 1)
+              : item.sets)}{' '}
+            × {item.reps}
           </Text>
         </View>
       ))}

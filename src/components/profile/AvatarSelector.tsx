@@ -61,30 +61,18 @@ export function AvatarSelector({
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-
     flexWrap: 'wrap',
-
-    justifyContent:
-      'space-between',
-
-    marginBottom: 24,
+    gap: 12,
+    marginBottom: 12,
   },
 
   avatarWrapper: {
-    width: '22%',
-
-    aspectRatio: 1,
-
+    width: 64,
+    height: 64,
     borderRadius: 999,
-
     borderWidth: 2,
-
-    borderColor:
-      'transparent',
-
+    borderColor: 'transparent',
     overflow: 'hidden',
-
-    marginBottom: 16,
   },
 
   selectedAvatar: {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { View, Text } from 'react-native'
+import { Platform, View, Text } from 'react-native'
 import Constants from 'expo-constants'
+import * as DocumentPicker from 'expo-document-picker'
 import { router } from 'expo-router'
 import {
   Page,
@@ -51,6 +52,93 @@ export default function Library() {
   const [draftItems, setDraftItems] = useState<DraftItem[]>([])
 
   if (!prefs) return null
+
+  async function importFile() {
+    const voiceEndpoint = Constants.expoConfig?.extra?.voiceEndpoint as
+      | string
+      | undefined
+    const user = auth.currentUser
+    if (!voiceEndpoint || !user) {
+      setNote('Sign in to upload charts with Sarvam Document AI.')
+      return
+    }
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ['image/*', 'application/pdf'],
+        copyToCacheDirectory: true,
+      })
+      if (picked.canceled || !picked.assets?.length) return
+      const asset = picked.assets[0]
+      if (asset.size && asset.size > 2 * 1024 * 1024) {
+        setNote('Please pick an image or PDF under 2 MB.')
+        return
+      }
+      setLoading(true)
+      setNote('Scanning chart with Sarvam Document AI…')
+      const token = await user.getIdToken()
+      const endpoint = voiceEndpoint.replace(
+        /\/voice\/set$/,
+        '/voice/import-chart',
+      )
+      const form = new FormData()
+      if (Platform.OS === 'web' && asset.file) {
+        form.append('file', asset.file, asset.name || 'chart.png')
+      } else {
+        form.append('file', {
+          uri: asset.uri,
+          name: asset.name || 'chart.pdf',
+          type: asset.mimeType || 'application/pdf',
+        } as unknown as Blob)
+      }
+      if (prefs?.language) form.append('language_code', prefs.language)
+
+      let ok = false
+      let data: { exercises?: DraftItem[]; error?: string } = {}
+      if (Platform.OS === 'web') {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token },
+          body: form,
+        })
+        ok = res.ok
+        data = await res.json()
+      } else {
+        const res = await new Promise<{ ok: boolean; data: any }>(
+          (resolve, reject) => {
+            const xhr = new XMLHttpRequest()
+            xhr.open('POST', endpoint)
+            xhr.setRequestHeader('Authorization', 'Bearer ' + token)
+            xhr.onload = () => {
+              try {
+                resolve({
+                  ok: xhr.status >= 200 && xhr.status < 300,
+                  data: JSON.parse(xhr.responseText || '{}'),
+                })
+              } catch {
+                reject(Error('Invalid Document AI response.'))
+              }
+            }
+            xhr.onerror = () => reject(Error('Could not upload chart.'))
+            xhr.send(form)
+          },
+        )
+        ok = res.ok
+        data = res.data
+      }
+      if (!ok) throw Error(data.error || 'Could not parse file.')
+      setPlanTitle(asset.name?.replace(/\.[^.]+$/, '') || 'Imported Chart')
+      setParsed(Array.isArray(data.exercises) ? data.exercises : [])
+      setNote(
+        data.exercises?.length
+          ? `Parsed ${data.exercises.length} exercises from ${asset.name}.`
+          : 'No exercises found in that file.',
+      )
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : 'File upload failed.')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   async function importChart(sample?: string) {
     const voiceEndpoint = Constants.expoConfig?.extra?.voiceEndpoint as
@@ -160,11 +248,17 @@ export default function Library() {
   }
 
   const baseVariations = Object.values(EXERCISES).slice(0, 8)
+  const goDone = () =>
+    router.canGoBack() ? router.back() : router.replace('/home')
 
   return (
-    <Page>
+    <Page tab>
       <View style={s.between}>
-        <Round name="arrow-back" label="Back" onPress={() => router.back()} />
+        {router.canGoBack() ? (
+          <Round name="arrow-back" label="Back" onPress={goDone} />
+        ) : (
+          <Text style={[s.small, { color: c.primary }]}>Plans &amp; Import</Text>
+        )}
         <Text style={s.small}>{prefs.minutes} minute plan</Text>
       </View>
       <Head>Choose a workout</Head>
@@ -187,7 +281,7 @@ export default function Library() {
             }}
             onPress={() => {
               setActiveWorkout(w.id)
-              router.back()
+              goDone()
             }}
           >
             <View style={s.between}>
@@ -243,9 +337,14 @@ export default function Library() {
       <View style={s.card}>
         <Text style={s.sub}>Import trainer chart (Sarvam)</Text>
         <Text style={s.body}>
-          Paste a trainer’s workout sheet (or upload PDFs/photos on
-          try-nextset.vercel.app) to structure exercises.
+          Upload a photo or PDF of your trainer’s chart, or paste text below.
         </Text>
+        <Action
+          title={loading ? 'Scanning chart…' : 'Upload Photo / PDF'}
+          icon="document-attach-outline"
+          disabled={loading}
+          onPress={() => void importFile()}
+        />
         <Field
           multiline
           placeholder="e.g. Incline Press 3x10, Lat Pulldown 3x12…"
@@ -255,7 +354,7 @@ export default function Library() {
         />
         <Action
           secondary
-          title={loading ? 'Parsing chart…' : 'Parse workout chart'}
+          title={loading ? 'Parsing chart…' : 'Parse pasted text'}
           disabled={loading}
           onPress={() => void importChart()}
         />

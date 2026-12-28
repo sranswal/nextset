@@ -126,8 +126,22 @@ function Session() {
     function tick() {
       if (!store.getState().isResting) return
       st.tickRestTimer()
-      if (!store.getState().isResting)
+      if (!store.getState().isResting) {
         speak(num === item.sets ? 'last' : 'ready', p.voice)
+        if (st.handsFree) {
+          void askCoach({
+            exercise: exercise.name,
+            previousWeight: prior?.weight ?? previous?.lastWeight,
+            previousReps: prior?.reps ?? previous?.lastReps,
+            mode: 'preview',
+            languageCode: p.language,
+            userGender: p.userGender,
+            bro,
+            audible: p.voice,
+            onSpeechDone: () => setListenSignal((n) => n + 1),
+          })
+        }
+      }
     }
     tick()
     const timer = setInterval(tick, 1000)
@@ -344,6 +358,17 @@ function Session() {
       ) : (
         <>
           <View style={s.card}>
+            {!timed && focused && (
+              <VoiceSet
+                key={st.activeSessionId + ':' + index + ':' + num + ':' + id}
+                languageCode={p.language}
+                exercise={exercise.name}
+                onRecord={silence}
+                onLog={(weight, reps) => advance(undefined, { weight, reps })}
+                autoListenSignal={st.handsFree && !rest ? listenSignal : 0}
+                autoConfirm={st.handsFree}
+              />
+            )}
             <View style={s.row}>
               {(timed ? [1] : [0, 1]).map((i) => (
                 <View key={i} style={{ flex: 1, gap: 10 }}>
@@ -476,16 +501,6 @@ function Session() {
                 )}
               </View>
             )}
-            {!timed && focused && (
-              <VoiceSet
-                key={st.activeSessionId + ':' + index + ':' + num + ':' + id}
-                languageCode={p.language}
-                exercise={exercise.name}
-                onRecord={silence}
-                onLog={(weight, reps) => advance(undefined, { weight, reps })}
-                autoListenSignal={st.handsFree && !rest ? listenSignal : 0}
-              />
-            )}
           </View>
           <View style={s.between}>
             <Tap onPress={() => advance('set')}>
@@ -610,7 +625,7 @@ function Session() {
         </View>
       )}
       <Text style={s.body}>
-        {done} sets logged
+        {done} {done === 1 ? 'set' : 'sets'} logged
         {next
           ? '    ·    Up next   ' + (resolveExercise(next.exerciseId)?.name ?? next.exerciseId)
           : '    ·    Final exercise'}
