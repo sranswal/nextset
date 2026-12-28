@@ -35,7 +35,7 @@ export const defaults: Preferences = {
   days: 3,
   minutes: 20,
   gym: true,
-  voice: false,
+  voice: true,
 }
 const library = PROGRAMS.ul_ppl_5_day.workouts
 function session(

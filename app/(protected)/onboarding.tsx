@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { View, Text, Switch, Alert } from 'react-native'
+import Constants from 'expo-constants'
 import { router } from 'expo-router'
+import { VoiceSet } from '@/components/VoiceSet'
 import { useAuthStore } from '@/stores/authStore'
 import { useWorkoutStore as store } from '@/stores/workoutStore'
 import { getProfile, updateProfile } from '@/services/profile/profileService'
@@ -59,9 +61,50 @@ export default function Onboarding() {
     existing ?? { ...defaults, name: user?.email?.split('@')[0] ?? '' },
   )
   const [step, go] = useState(0)
-  const { speak, silence } = useCoach()
+  const [voiceReply, setVoiceReply] = useState('')
+  const { speak, silence, playAudio } = useCoach()
   function change(patch: Partial<Preferences>) {
     set((old) => ({ ...old, ...patch }))
+  }
+  async function handleVoiceOnboard(transcript: string) {
+    const voiceEndpoint = Constants.expoConfig?.extra?.voiceEndpoint as
+      | string
+      | undefined
+    if (!voiceEndpoint) return
+    const endpoint = voiceEndpoint.replace(/\/voice\/set$/, '/voice/assistant')
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'onboard',
+          transcript,
+          languageCode: p.language || 'hi-IN',
+          speak: p.voice,
+        }),
+      })
+      if (!res.ok) return
+      const data = (await res.json()) as {
+        goal?: string
+        level?: string
+        days?: number
+        gym?: boolean
+        languageCode?: string
+        broGender?: 'male' | 'female'
+        reply?: string
+        audioBase64?: string | null
+      }
+      change({
+        ...(data.goal ? { goal: data.goal } : {}),
+        ...(data.level ? { level: data.level } : {}),
+        ...(data.days ? { days: Math.max(2, Math.min(6, Number(data.days))) } : {}),
+        ...(typeof data.gym === 'boolean' ? { gym: data.gym } : {}),
+        ...(data.languageCode ? { language: data.languageCode } : {}),
+        ...(data.broGender ? { bro: defaultBro(data.broGender) } : {}),
+      })
+      if (data.reply) setVoiceReply(data.reply)
+      if (p.voice && data.audioBase64) playAudio(data.audioBase64)
+    } catch {}
   }
   useEffect(() => {
     if (existing || user?.guest || !user) return
@@ -209,6 +252,24 @@ export default function Onboarding() {
       </Head>
       {step === 0 ? (
         <>
+          <View style={[s.card, { borderWidth: 1, borderColor: c.primary + '55', gap: 8 }]}>
+            <Text style={[s.small, { color: c.primary }]}>
+              🎙️ Voice-First Setup (Optional)
+            </Text>
+            <Text style={s.body}>
+              Say your goal, level, days &amp; language — e.g. “Beginner, build muscle 4 days in Hindi, pair me with Rhea.”
+            </Text>
+            {!!voiceReply && (
+              <Text style={[s.body, { color: c.text }]}>{voiceReply}</Text>
+            )}
+            <VoiceSet
+              purpose="note"
+              languageCode={p.language}
+              onRecord={silence}
+              onLog={() => {}}
+              onNote={(t) => void handleVoiceOnboard(t)}
+            />
+          </View>
           <Field
             value={p.name}
             placeholder="First name (optional)"

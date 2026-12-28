@@ -1,4 +1,4 @@
-import { handleDictate, handleDocumentImport, handleReadiness, handleSuggestPlan } from './sarvam-extras.mjs'
+import { handleAssistant, handleDictate, handleDocumentImport, handleReadiness, handleSuggestPlan } from './sarvam-extras.mjs'
 
 const maxUploadBytes = 512 * 1024
 const maxJsonBytes = 32 * 1024
@@ -371,6 +371,9 @@ export async function handleDemo(req, res, { sarvamKey, firebaseKey, action }) {
     }
     if (action === 'readiness' && req.method === 'POST') {
       return await handleReadiness(req, res, sarvamKey)
+    }
+    if (action === 'assistant' && req.method === 'POST') {
+      return await handleAssistant(req, res, sarvamKey)
     }
     if (action === 'coach' && req.method === 'POST') {
       return await handleCoach(req, res, sarvamKey)

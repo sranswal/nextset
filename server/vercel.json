@@ -17,6 +17,7 @@
     { "source": "/voice/import-chart", "destination": "/api/import-chart" },
     { "source": "/voice/suggest-plan", "destination": "/api/suggest-plan" },
     { "source": "/voice/readiness", "destination": "/api/demo?action=readiness" },
+    { "source": "/voice/assistant", "destination": "/api/demo?action=assistant" },
     { "source": "/demo/health", "destination": "/api/demo?action=health" },
     { "source": "/demo/login", "destination": "/api/demo?action=login" },
     { "source": "/demo/transcribe", "destination": "/api/demo?action=transcribe" },
@@ -24,6 +25,7 @@
     { "source": "/demo/import-chart", "destination": "/api/demo?action=import-chart" },
     { "source": "/demo/suggest-plan", "destination": "/api/demo?action=suggest-plan" },
     { "source": "/demo/readiness", "destination": "/api/demo?action=readiness" },
+    { "source": "/demo/assistant", "destination": "/api/demo?action=assistant" },
     { "source": "/demo/coach", "destination": "/api/demo?action=coach" }
   ]
 }

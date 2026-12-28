@@ -1,10 +1,12 @@
-import { Platform } from 'react-native'
+import { Platform, View } from 'react-native'
 import { Tabs } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { GlobalVoiceBar } from '@/components/GlobalVoiceBar'
 
 export default function TabsLayout() {
   return (
-    <Tabs
+    <View style={{ flex: 1 }}>
+      <Tabs
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
@@ -59,6 +61,8 @@ export default function TabsLayout() {
           ),
         }}
       />
-    </Tabs>
+      </Tabs>
+      <GlobalVoiceBar />
+    </View>
   )
 }

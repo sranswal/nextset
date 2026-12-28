@@ -56,6 +56,7 @@ export function VoiceSet({
   purpose = 'set',
   onNote,
   autoListenSignal = 0,
+  autoConfirm = false,
 }: {
   onLog: (weight: string, reps: string) => void
   onRecord: () => void
@@ -64,6 +65,7 @@ export function VoiceSet({
   purpose?: 'set' | 'note' | 'ask'
   onNote?: (text: string) => void
   autoListenSignal?: number
+  autoConfirm?: boolean
 }) {
   const voiceEndpoint = Constants.expoConfig?.extra?.voiceEndpoint as
     | string
@@ -192,6 +194,11 @@ export function VoiceSet({
         return
       }
       const parsed = parseSet(heard)
+      if (parsed && autoConfirm) {
+        setDraft(null)
+        onLog(parsed.weight, parsed.reps)
+        return
+      }
       setDraft(parsed)
       if (!parsed)
         setMessage(

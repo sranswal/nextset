@@ -401,3 +401,171 @@ export async function handleReadiness(req, res, sarvamKey) {
     return sendJson(res, 200, fallback)
   }
 }
+
+export async function handleAssistant(req, res, sarvamKey) {
+  if (req.method !== 'POST') return sendJson(res, 404, { error: 'Route not found.' })
+  const raw = await readBody(req, 24 * 1024)
+  if (!raw) return sendJson(res, 413, { error: 'Request too large.' })
+  let body = {}
+  try {
+    body = JSON.parse(raw.toString('utf8') || '{}')
+  } catch {
+    return sendJson(res, 400, { error: 'Invalid JSON.' })
+  }
+  const transcript = String(body.transcript || '').trim().slice(0, 400)
+  if (!transcript) return sendJson(res, 400, { error: 'Speak a command or question first.' })
+  const mode = body.mode === 'onboard' ? 'onboard' : 'global'
+  const languageCode = /^[a-z]{2}-IN$/.test(body.languageCode) ? body.languageCode : 'hi-IN'
+  const broGender = body.bro?.broGender === 'female' ? 'female' : 'male'
+  const broName = String(body.bro?.broName || (broGender === 'female' ? 'Rhea' : 'Kabir')).slice(0, 24)
+
+  if (!sarvamKey) {
+    return sendJson(res, 200, {
+      action: 'none',
+      reply: 'Voice assistant is ready once connected.',
+      audioBase64: null,
+    })
+  }
+
+  if (mode === 'onboard') {
+    let parsed = {
+      goal: 'Build Muscle',
+      level: 'Beginner',
+      days: 3,
+      gym: true,
+      languageCode,
+      broGender,
+      reply: `Got it! Let's build your plan and hit your first session together.`,
+    }
+    try {
+      const aiRes = await fetch('https://api.sarvam.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-subscription-key': sarvamKey,
+        },
+        body: JSON.stringify({
+          model: 'sarvam-105b',
+          reasoning_effort: 'low',
+          max_tokens: 600,
+          temperature: 0.2,
+          messages: [
+            {
+              role: 'system',
+              content:
+                'Extract onboarding preferences as valid JSON only: {"goal":"Build Muscle|Strength|Stay consistent|Lose Fat|Maintain|Athletic","level":"Beginner|Intermediate|Advanced","days":3,"gym":true,"languageCode":"en-IN|hi-IN|bn-IN|ta-IN|te-IN|kn-IN|ml-IN|mr-IN|gu-IN|pa-IN|od-IN","broGender":"male|female","reply":"1 short welcoming sentence in their chosen language"}. No markdown.',
+            },
+            { role: 'user', content: transcript },
+          ],
+        }),
+        signal: AbortSignal.timeout(15000),
+      })
+      if (aiRes.ok) {
+        const data = await aiRes.json()
+        const txt = String(data?.choices?.[0]?.message?.content || '')
+          .replace(/```json|```/g, '')
+          .trim()
+        const obj = JSON.parse(txt)
+        parsed = { ...parsed, ...obj }
+      }
+    } catch {
+      /* Use safe defaults */
+    }
+    let audioBase64 = null
+    if (body.speak !== false && parsed.reply) {
+      try {
+        const tts = await fetch('https://api.sarvam.ai/text-to-speech', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'api-subscription-key': sarvamKey,
+          },
+          body: JSON.stringify({
+            text: parsed.reply,
+            target_language_code: parsed.languageCode || languageCode,
+            model: 'bulbul:v3',
+            speaker: parsed.broGender === 'female' ? 'priya' : 'shubh',
+          }),
+          signal: AbortSignal.timeout(12000),
+        })
+        if (tts.ok) {
+          const td = await tts.json()
+          audioBase64 = td?.audios?.[0] ?? null
+        }
+      } catch {}
+    }
+    return sendJson(res, 200, { ...parsed, audioBase64 })
+  }
+
+  // Global voice-first app navigation + stats assistant
+  const tLower = transcript.toLowerCase()
+  let action = 'none'
+  if (/\b(quick|10 min|ten min)\b/.test(tLower)) action = 'quick_workout'
+  else if (/\b(start|begin|resume)\b.*\b(workout|session|train|gym)\b|\blet'?s train\b/.test(tLower)) action = 'start_workout'
+  else if (/\b(progress|analytics|pr|record|chart|streak)\b/.test(tLower) && /\b(show|open|go|see|view)\b/.test(tLower)) action = 'nav_progress'
+  else if (/\b(history|past|previous|notes?)\b/.test(tLower) && /\b(show|open|go|see|view)\b/.test(tLower)) action = 'nav_history'
+  else if (/\b(profile|settings|language|account)\b/.test(tLower) && /\b(show|open|go|see|view)\b/.test(tLower)) action = 'nav_profile'
+  else if (/\b(home|today)\b/.test(tLower) && /\b(show|open|go|back)\b/.test(tLower)) action = 'nav_home'
+  else if (/\b(beat|tired|exhausted|sore)\b/.test(tLower)) action = 'set_readiness_beat'
+  else if (/\b(fresh|energized|strong|hyped)\b/.test(tLower)) action = 'set_readiness_fresh'
+
+  const stats = body.stats && typeof body.stats === 'object' ? body.stats : {}
+  let reply = 'Got it!'
+  try {
+    const aiRes = await fetch('https://api.sarvam.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'api-subscription-key': sarvamKey,
+      },
+      body: JSON.stringify({
+        model: 'sarvam-105b',
+        reasoning_effort: 'low',
+        max_tokens: 450,
+        temperature: 0.5,
+        messages: [
+          {
+            role: 'system',
+            content: `You are ${broName}, a real ${broGender} gym bro inside NextSet. Reply in 1 short spoken sentence (no markdown/emojis) in language ${languageCode}. User stats: ${JSON.stringify(stats)}. Action triggered: ${action}.`,
+          },
+          { role: 'user', content: transcript },
+        ],
+      }),
+      signal: AbortSignal.timeout(14000),
+    })
+    if (aiRes.ok) {
+      const data = await aiRes.json()
+      const txt = String(data?.choices?.[0]?.message?.content || '')
+        .replace(/[*_`#]/g, '')
+        .trim()
+        .slice(0, 260)
+      if (txt) reply = txt
+    }
+  } catch {}
+
+  let audioBase64 = null
+  if (body.speak !== false && reply) {
+    try {
+      const tts = await fetch('https://api.sarvam.ai/text-to-speech', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-subscription-key': sarvamKey,
+        },
+        body: JSON.stringify({
+          text: reply,
+          target_language_code: languageCode,
+          model: 'bulbul:v3',
+          speaker: broGender === 'female' ? 'priya' : 'shubh',
+        }),
+        signal: AbortSignal.timeout(12000),
+      })
+      if (tts.ok) {
+        const td = await tts.json()
+        audioBase64 = td?.audios?.[0] ?? null
+      }
+    } catch {}
+  }
+
+  return sendJson(res, 200, { action, reply, audioBase64 })
+}
