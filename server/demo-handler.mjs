@@ -1,4 +1,4 @@
-import { handleAssistant, handleDictate, handleDocumentImport, handleReadiness, handleSuggestPlan } from './sarvam-extras.mjs'
+import { handleAssistant, handleDictate, handleDocumentImport, handleReadiness, handleSuggestPlan, humanizeForSpeech } from './sarvam-extras.mjs'
 
 const maxUploadBytes = 512 * 1024
 const maxJsonBytes = 32 * 1024
@@ -273,7 +273,7 @@ async function handleCoach(req, res, sarvamKey) {
           'api-subscription-key': sarvamKey,
         },
         body: JSON.stringify({
-          text: reply,
+          text: humanizeForSpeech(reply, languageCode),
           target_language_code: languageCode,
           model: 'bulbul:v3',
           speaker: broGender === 'female' ? 'priya' : 'shubh',

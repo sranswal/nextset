@@ -32,6 +32,28 @@ function sendJson(res, status, data) {
     .end(JSON.stringify(data))
 }
 
+export function humanizeForSpeech(text, languageCode = 'en-IN') {
+  const isHindi = /^hi/i.test(languageCode)
+  const kgWord = isHindi ? 'किलो' : 'kilos'
+  const repsWord = isHindi ? 'रेप्स' : 'reps'
+  const setsWord = isHindi ? 'सेट' : 'sets'
+  const maxWord = isHindi ? 'अनुमानित एक रेप मैक्स' : 'estimated one-rep max'
+  return String(text || '')
+    .replace(/\best\.?\s*1\s*rm\s*pr\b|\best1rm_?pr\b|\best1rm\b/gi, maxWord)
+    .replace(/\b1\s*rm\s*pr\b|\b1\s*rm\b/gi, isHindi ? 'एक रेप मैक्स' : 'one-rep max')
+    .replace(
+      /(\d+(?:\.\d+)?)\s*(?:kgs?|किलो)\s*[x×]\s*(\d+(?:[-–]\d+)?)/gi,
+      isHindi ? `$1 ${kgWord} के $2 ${repsWord}` : `$1 ${kgWord} for $2 ${repsWord}`,
+    )
+    .replace(
+      /(\d+)\s*[x×]\s*(\d+(?:[-–]\d+)?)/g,
+      isHindi ? `$1 ${setsWord}, $2 ${repsWord}` : `$1 ${setsWord} of $2 ${repsWord}`,
+    )
+    .replace(/(\d+(?:\.\d+)?)\s*kgs?\b/gi, `$1 ${kgWord}`)
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 async function readBody(req, limit) {
   const chunks = []
   let size = 0
@@ -178,11 +200,11 @@ async function structureWorkoutChart(rawText, sarvamKey) {
       'Content-Type': 'application/json',
       'api-subscription-key': sarvamKey,
     },
-    body: JSON.stringify({
-      model: 'sarvam-105b',
-      reasoning_effort: 'low',
-      max_tokens: 1200,
-      temperature: 0.2,
+      body: JSON.stringify({
+        model: 'sarvam-105b',
+        reasoning_effort: null,
+        max_tokens: 600,
+        temperature: 0.2,
       messages: [
         {
           role: 'system',
@@ -319,11 +341,11 @@ export async function handleSuggestPlan(req, res, sarvamKey) {
       'Content-Type': 'application/json',
       'api-subscription-key': sarvamKey,
     },
-    body: JSON.stringify({
-      model: 'sarvam-105b',
-      reasoning_effort: 'low',
-      max_tokens: 1200,
-      temperature: 0.4,
+      body: JSON.stringify({
+        model: 'sarvam-105b',
+        reasoning_effort: null,
+        max_tokens: 600,
+        temperature: 0.4,
       messages: [
         {
           role: 'system',
@@ -656,11 +678,12 @@ export async function handleAssistant(req, res, sarvamKey) {
             role: 'system',
             content:
               `You are ${broName}, a real ${broGender} gym bro and training partner inside NextSet (personality: ${personality}, strength tier: ${tier}). ` +
-              `Reply naturally like a close gym friend talking aloud (1 to 2 crisp sentences max, no markdown, no emojis). ` +
+              `Reply naturally like a close gym friend talking aloud (1 to 2 crisp spoken sentences, no markdown, no emojis). ` +
               `Match the user's language and script (Hindi/Hinglish/English/regional). ` +
-              `Use the user's real NextSet data (including exerciseRecords with exact last set and est1RM_PR) to answer questions directly with exact numbers. ` +
+              `NEVER write shorthand like "60kg x 10", "3x10", "est1RMPR", "1RM", or field names. Always say numbers the way humans speak them: e.g. in Hindi "60 किलो के 10 रेप्स", "3 सेट 8 से 10 रेप्स", "एक रेप मैक्स 80 किलो"; in English "60 kilos for 10 reps", "3 sets of 8 to 10 reps", "estimated one-rep max of 80 kilos". ` +
+              `Use the user's real NextSet data (activeWorkoutPlan with exact exercises/sets/reps, allPlans for switching days, and exerciseRecords with lastSet and estimatedOneRepMax). Quote exact sets, reps, and weights directly when asked. ` +
               `Remember prior messages in this chat for follow-up questions. ` +
-              `User context: ${JSON.stringify(stats).slice(0, 1800)}`,
+              `User context: ${JSON.stringify(stats).slice(0, 3200)}`,
           },
           ...chatHistory,
           { role: 'user', content: transcript },
@@ -685,7 +708,10 @@ export async function handleAssistant(req, res, sarvamKey) {
 
   if (!reply) {
     const topRecs = Array.isArray(stats.exerciseRecords)
-      ? stats.exerciseRecords.slice(0, 3).map((r) => `${r.name}: ${r.est1RM_PR || r.last}`).join(', ')
+      ? stats.exerciseRecords
+          .slice(0, 3)
+          .map((r) => `${r.name}: ${r.estimatedOneRepMax || r.lastSet || r.last}`)
+          .join(', ')
       : ''
     reply =
       action === 'nav_progress'
@@ -718,7 +744,7 @@ export async function handleAssistant(req, res, sarvamKey) {
           'api-subscription-key': sarvamKey,
         },
         body: JSON.stringify({
-          text: reply,
+          text: humanizeForSpeech(reply, languageCode),
           target_language_code: languageCode,
           model: 'bulbul:v3',
           speaker: broGender === 'female' ? 'priya' : 'shubh',

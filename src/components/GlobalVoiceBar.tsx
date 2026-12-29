@@ -16,7 +16,7 @@ import { VoiceSet } from '@/components/VoiceSet'
 import { GymBroAvatar } from '@/components/GymBroAvatar'
 import { useCoach } from '@/components/coach'
 import { resolveBro, type BroEmotion } from '@/constants/gymbro'
-import { choices, trainingDays } from '@/constants/training'
+import { choices, plan, trainingDays } from '@/constants/training'
 import { useAuthStore } from '@/stores/authStore'
 import {
   getActiveWorkout,
@@ -173,16 +173,34 @@ export function GymBroVoiceModal({
       const exerciseRecords = Object.entries(st.exerciseHistory).map(
         ([k, v]) => ({
           name: resolveExercise(k)?.name ?? k,
-          last: v.lastWeight
-            ? `${v.lastWeight}kg x ${v.lastReps}`
+          lastSet: v.lastWeight
+            ? `${v.lastWeight} kg for ${v.lastReps} reps`
             : `${v.lastReps} reps`,
-          est1RM_PR: v.pr1 ? `${v.pr1}kg` : undefined,
+          estimatedOneRepMax: v.pr1 ? `${v.pr1} kg` : undefined,
         }),
       )
-      const availableWorkouts = [
+      const allWorkoutObjects = [
         ...(st.customWorkouts ?? []),
         ...choices(p),
-      ].map((w) => w.name)
+      ]
+      const availableWorkouts = allWorkoutObjects.map((w) => w.name)
+      const summarizeWorkout = (w: (typeof allWorkoutObjects)[number]) => {
+        const tmpl = w.id.startsWith('custom-') ? w : plan(p, w.id)
+        return {
+          name: tmpl.name,
+          minutes: tmpl.estimatedDuration,
+          exercises: tmpl.steps
+            .filter((step) => step.type === 'exercise')
+            .slice(0, 8)
+            .map((step) => ({
+              name: resolveExercise(step.exerciseId)?.name ?? step.exerciseId,
+              sets: step.sets,
+              reps: step.reps,
+            })),
+        }
+      }
+      const activeWorkoutPlan = summarizeWorkout(getActiveWorkout(st))
+      const allPlans = allWorkoutObjects.slice(0, 7).map(summarizeWorkout)
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -201,7 +219,9 @@ export function GymBroVoiceModal({
             weeklyDays: trainingDays(st.history),
             goalDays: p.days,
             totalSessions: st.history.length,
-            activeWorkoutName: getActiveWorkout(st).name,
+            activeWorkoutName: activeWorkoutPlan.name,
+            activeWorkoutPlan,
+            allPlans,
             availableWorkouts,
             lastNote: [...st.history].reverse().find((h) => h.note)?.note,
             exerciseRecords,
