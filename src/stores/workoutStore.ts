@@ -293,7 +293,9 @@ export const useWorkoutStore = create<WorkoutStore>()(
       startWorkout: (id) => {
         const current = getActiveWorkout(get())
         const readiness = get().readiness
-        const autoSwaps: Record<string, ExerciseId> = {}
+        const autoSwaps: Record<string, ExerciseId> = {
+          ...get().actualExerciseMap,
+        }
         const adjustedSteps =
           readiness === 'beat'
             ? current.steps.map((step) => {
@@ -305,7 +307,9 @@ export const useWorkoutStore = create<WorkoutStore>()(
                   const vex = EXERCISES[v] ?? get().customExercises?.[v]
                   return vex && vex.equipment === 'bodyweight'
                 })
-                if (lighter) autoSwaps[step.exerciseId] = lighter
+                if (lighter && !autoSwaps[step.exerciseId]) {
+                  autoSwaps[step.exerciseId] = lighter
+                }
                 return { ...step, sets: Math.max(1, step.sets - 1) }
               })
             : current.steps

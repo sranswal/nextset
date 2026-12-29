@@ -610,6 +610,7 @@ export async function handleAssistant(req, res, sarvamKey) {
     'start_workout',
     'quick_workout',
     'switch_workout',
+    'swap_exercise',
     'create_custom_workout',
     'set_readiness',
     'set_language',
@@ -630,7 +631,18 @@ export async function handleAssistant(req, res, sarvamKey) {
   const rawHistory = Array.isArray(body.history) ? body.history.slice(-6) : []
   const chatHistory = rawHistory
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
-    .map((m) => ({ role: m.role, content: m.text.trim().slice(0, 260) }))
+    .map((m) => ({
+      role: m.role,
+      content:
+        m.role === 'assistant'
+          ? JSON.stringify({
+              reply: m.text.trim().slice(0, 260),
+              emotion: 'proud',
+              action: 'none',
+              params: {},
+            })
+          : m.text.trim().slice(0, 260),
+    }))
 
   let action = 'none'
   let params = {}
@@ -659,7 +671,8 @@ export async function handleAssistant(req, res, sarvamKey) {
     `- "start_workout" (optional params:{"workoutName":"..."}): start today's workout or a named workout right away.\n` +
     `- "quick_workout": start a 10-minute quick workout.\n` +
     `- "switch_workout" (params:{"workoutName":"exact name from availableWorkouts"}): switch today's active workout routine.\n` +
-    `- "create_custom_workout" (params:{"name":"Plan Title","exercises":[{"name":"Exercise","sets":3,"reps":"8-10"}]}): when user dictates a custom routine to save and activate immediately.\n` +
+    `- "swap_exercise" (params:{"fromExercise":"existing exercise in activeWorkoutPlan","toExercise":"new exercise name","sets":3,"reps":"4-6"}): ALWAYS use this when the user asks to replace/swap an exercise inside the current plan (e.g. "replace Barbell Row with Dumbbell Row", "plan update कर दियो") or update an exercise's variation — NEVER claim you cannot update the plan! Preserve the same sets/reps unless the user specifies different ones.\n` +
+    `- "create_custom_workout" (params:{"name":"Plan Title","exercises":[{"name":"Exercise","sets":3,"reps":"8-10"}]}): when user dictates a brand-new custom routine to save and activate immediately.\n` +
     `- "set_readiness" (params:{"level":"fresh|normal|beat"}): adjust today's readiness scaling.\n` +
     `- "set_language" (params:{"languageCode":"en-IN|hi-IN|bn-IN|ta-IN|te-IN|kn-IN|ml-IN|mr-IN|gu-IN|pa-IN|od-IN"}): switch spoken coaching language immediately.\n` +
     `- "set_voice" (params:{"enabled":true|false}): mute or unmute spoken coaching.\n` +
@@ -684,7 +697,7 @@ export async function handleAssistant(req, res, sarvamKey) {
       body: JSON.stringify({
         model: 'sarvam-105b',
         reasoning_effort: null,
-        max_tokens: 340,
+        max_tokens: 600,
         temperature: 0.3,
         messages: [
           { role: 'system', content: agentPrompt },

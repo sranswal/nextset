@@ -22,6 +22,7 @@ import {
   type BroPersonality,
 } from '@/constants/gymbro'
 import { COACH_LANGUAGES, getCoachLanguage } from '@/constants/languages'
+import { EXERCISES } from '@/constants/exercises'
 import { choices, plan, trainingDays } from '@/constants/training'
 import { useAuthStore } from '@/stores/authStore'
 import {
@@ -190,7 +191,10 @@ export function GymBroVoiceModal({
         ...choices(p),
       ]
       const availableWorkouts = allWorkoutObjects.map((w) => w.name)
-      const summarizeWorkout = (w: (typeof allWorkoutObjects)[number]) => {
+      const summarizeWorkout = (
+        w: (typeof allWorkoutObjects)[number],
+        useSwaps = false,
+      ) => {
         const tmpl = w.id.startsWith('custom-') ? w : plan(p, w.id)
         return {
           name: tmpl.name,
@@ -198,15 +202,22 @@ export function GymBroVoiceModal({
           exercises: tmpl.steps
             .filter((step) => step.type === 'exercise')
             .slice(0, 8)
-            .map((step) => ({
-              name: resolveExercise(step.exerciseId)?.name ?? step.exerciseId,
-              sets: step.sets,
-              reps: step.reps,
-            })),
+            .map((step) => {
+              const effectiveId = useSwaps
+                ? st.actualExerciseMap[step.exerciseId] || step.exerciseId
+                : step.exerciseId
+              return {
+                name: resolveExercise(effectiveId)?.name ?? effectiveId,
+                sets: step.sets,
+                reps: step.reps,
+              }
+            }),
         }
       }
-      const activeWorkoutPlan = summarizeWorkout(getActiveWorkout(st))
-      const allPlans = allWorkoutObjects.slice(0, 7).map(summarizeWorkout)
+      const activeWorkoutPlan = summarizeWorkout(getActiveWorkout(st), true)
+      const allPlans = allWorkoutObjects
+        .slice(0, 7)
+        .map((w) => summarizeWorkout(w))
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -288,6 +299,58 @@ export function GymBroVoiceModal({
         navigateSoon('/workout', 'Starting workout…')
       } else if (data.action === 'switch_workout') {
         applyWorkoutSwitch(String(pr.workoutName || data.switchWorkout || ''))
+      } else if (data.action === 'swap_exercise') {
+        const fromRaw = String(pr.fromExercise || '').toLowerCase().trim()
+        const toRaw = String(pr.toExercise || '').trim()
+        if (fromRaw && toRaw) {
+          const active = getActiveWorkout(useWorkoutStore.getState())
+          const steps = active.steps.filter((step) => step.type === 'exercise')
+          const curMap = useWorkoutStore.getState().actualExerciseMap
+          const matched = steps.find((step) => {
+            const origName = (
+              resolveExercise(step.exerciseId)?.name ?? step.exerciseId
+            ).toLowerCase()
+            const mappedName = (
+              resolveExercise(curMap[step.exerciseId] || step.exerciseId)?.name ??
+              ''
+            ).toLowerCase()
+            return (
+              origName === fromRaw ||
+              origName.includes(fromRaw) ||
+              fromRaw.includes(origName) ||
+              (mappedName &&
+                (mappedName === fromRaw ||
+                  mappedName.includes(fromRaw) ||
+                  fromRaw.includes(mappedName)))
+            )
+          })
+          if (matched) {
+            const toLower = toRaw.toLowerCase()
+            const existingEx =
+              Object.values(EXERCISES).find(
+                (e) =>
+                  e.name.toLowerCase() === toLower ||
+                  e.name.toLowerCase().includes(toLower),
+              ) ??
+              Object.values(useWorkoutStore.getState().customExercises ?? {}).find(
+                (e) =>
+                  e.name.toLowerCase() === toLower ||
+                  e.name.toLowerCase().includes(toLower),
+              )
+            const targetId =
+              existingEx?.id ??
+              st.addCustomExercise(
+                toRaw,
+                p.gym ? 'gym' : 'bodyweight',
+                matched.exerciseId,
+              )
+            st.replaceExercise(matched.exerciseId, targetId)
+            const fromLabel =
+              resolveExercise(matched.exerciseId)?.name ?? pr.fromExercise
+            const toLabel = resolveExercise(targetId)?.name ?? toRaw
+            setStatusBadge(`Swapped ${fromLabel} → ${toLabel}`)
+          }
+        }
       } else if (data.action === 'create_custom_workout') {
         const items = Array.isArray(pr.exercises)
           ? pr.exercises
