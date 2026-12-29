@@ -39,6 +39,17 @@
 
 ---
 
+## Full Live Demo
+
+<div align="center">
+  <a href="https://youtu.be/eKhQXb4PMW0">
+    <img src="docs/demo/demo-thumbnail.png" alt="Watch the NextSet Full Live Demo on YouTube" width="760" />
+  </a>
+  <p><strong><a href="https://youtu.be/eKhQXb4PMW0">Watch the 3-minute live demo on YouTube</a></strong> - real Hindi &amp; Marathi voice coaching, 37-action agent, hands-free mid-sentence barge-in, Document AI chart import, voice set logging, and plate math.</p>
+</div>
+
+---
+
 ## Live Voice & Gym Bro Loop
 
 <div align="center">
