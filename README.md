@@ -203,7 +203,7 @@ npx expo export --platform web --output-dir server/public/app --clear
 ### Known Notes & Limitations
 - **Barge-in:** Continuous voice interruption via browser AEC (`echoCancellation: true`) is active on web Chrome/Edge/Safari with `AUTO-LISTEN ON`. On native Android/iOS, `expo-audio` does not expose full-duplex hardware AEC inside `useAudioRecorder`, so native relies on auto-relisten after speech and tap-to-interrupt.
 - **Document AI uploads:** Supports workout chart images and PDFs up to `2 MB` (diet plans are intentionally out of scope).
-- **Android APK:** Latest universal release (`v1.1.0`) is available on [GitHub Releases](https://github.com/sranswal/nextset/releases/latest).
+- **Android APK:** Latest release (`v1.2.0` - slim `53.5 MB` `arm64-v8a` & full `172.7 MB` universal builds) is available on [GitHub Releases](https://github.com/sranswal/nextset/releases/latest).
 
 </details>
 
@@ -211,6 +211,6 @@ npx expo export --platform web --output-dir server/public/app --clear
 
 <div align="center">
 
-Built with **Sarvam AI** · Version **v1.1.0** · Licensed under **[Apache 2.0](LICENSE)**
+Built with **Sarvam AI** · Version **v1.2.0** · Licensed under **[Apache 2.0](LICENSE)**
 
 </div>
