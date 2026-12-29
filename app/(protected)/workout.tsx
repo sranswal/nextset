@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { showAlert } from '@/components/AppDialog'
 import { VoiceSet } from '@/components/VoiceSet'
-import { View, Text, Alert, Keyboard, AppState } from 'react-native'
+import { View, Text, Keyboard, AppState } from 'react-native'
 import { router, Redirect, useIsFocused } from 'expo-router'
 import {
   useWorkoutStore as store,
@@ -181,7 +182,7 @@ function Session() {
         Number(r) < 1 ||
         (w && !/^\d{1,4}(\.\d{1,2})?$/.test(w)))
     )
-      return Alert.alert(
+      return showAlert(
         'Check this set',
         'Enter a positive whole number for ' +
           (timed ? 'seconds' : 'reps') +
@@ -239,7 +240,7 @@ function Session() {
     else speak(rest ? 'rest' : 'ready', true)
   }
   function finish() {
-    Alert.alert(
+    showAlert(
       done ? 'Finish early?' : 'Discard workout?',
       done
         ? 'Only your logged sets will count.'

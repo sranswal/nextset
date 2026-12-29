@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { View, Text, Switch, Alert } from 'react-native'
+import { View, Text, Switch } from 'react-native'
 import Constants from 'expo-constants'
 import { router } from 'expo-router'
+import { showAlert } from '@/components/AppDialog'
 import { VoiceSet } from '@/components/VoiceSet'
 import { useAuthStore } from '@/stores/authStore'
 import { useWorkoutStore as store } from '@/stores/workoutStore'
@@ -162,7 +163,7 @@ export default function Onboarding() {
         ...(p.weight ? { weight_kg: p.weight } : {}),
         ...(p.height ? { height_cm: p.height } : {}),
       }).catch(() =>
-        Alert.alert(
+        showAlert(
           'Saved on this device',
           'Cloud profile update failed. Open your plan and save again to retry.',
         ),

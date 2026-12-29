@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { queryClient } from '@/lib/queryClient'
 import { AuthProvider } from '@/providers/AuthProvider'
 import { useAuthStore } from '@/stores/authStore'
+import { AppDialogHost } from '@/components/AppDialog'
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -29,6 +30,7 @@ export default function RootLayout() {
               <Stack.Screen name="(public)" />
             </Stack.Protected>
           </Stack>
+          <AppDialogHost />
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

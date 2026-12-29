@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Alert, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { router } from 'expo-router'
+import { showAlert } from '@/components/AppDialog'
 import { useAuthStore } from '@/stores/authStore'
 import { useWorkoutStore as store } from '@/stores/workoutStore'
 import { updateProfile } from '@/services/profile/profileService'
@@ -117,7 +118,7 @@ export default function EditProfile() {
         ...(prefs.weight ? { weight_kg: prefs.weight } : {}),
         ...(prefs.height ? { height_cm: prefs.height } : {}),
       }).catch(() =>
-        Alert.alert(
+        showAlert(
           'Saved on this device',
           'Cloud profile update failed. Save again when connected.',
         ),

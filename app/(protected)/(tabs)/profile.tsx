@@ -1,4 +1,4 @@
-import { Alert, Image, Switch, Text, View } from 'react-native'
+import { Image, Switch, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import { deleteUser, signOut } from '@react-native-firebase/auth'
 import { auth } from '@/services/firebase/client'
@@ -8,6 +8,7 @@ import {
   switchWorkoutAccount,
   useWorkoutStore as store,
 } from '@/stores/workoutStore'
+import { showAlert } from '@/components/AppDialog'
 import { Page, Head, Icon, Action, Tap, c, s } from '@/components/Kit'
 import { AVATARS, AVATAR_IDS } from '@/constants/avatars'
 import { COACH_LANGUAGES, getCoachLanguage } from '@/constants/languages'
@@ -31,12 +32,12 @@ export default function Profile() {
     try {
       await signOut(auth)
     } catch {
-      Alert.alert('Sign out failed', 'Try again when connected.')
+      showAlert('Sign out failed', 'Try again when connected.')
     }
   }
   function confirmDelete() {
     if (!user || localOnly) return
-    Alert.alert(
+    showAlert(
       'Delete account?',
       'This permanently deletes your cloud workouts and account.',
       [
@@ -51,7 +52,7 @@ export default function Profile() {
               switchWorkoutAccount()
               useAuthStore.setState({ user: null })
             } catch {
-              Alert.alert(
+              showAlert(
                 'Re-authentication needed',
                 'Sign out and sign back in, then try deleting again.',
               )

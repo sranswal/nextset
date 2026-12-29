@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View, Text, Alert, Platform } from 'react-native'
+import { View, Text, Platform } from 'react-native'
 import { router } from 'expo-router'
 import {
   signInWithEmailAndPassword,
@@ -10,6 +10,7 @@ import { auth } from '@/services/firebase/client'
 import { useAuthStore } from '@/stores/authStore'
 import { switchWorkoutAccount } from '@/stores/workoutStore'
 import { GoogleLogin } from './GoogleLogin'
+import { showAlert } from './AppDialog'
 import { Page, Head, Logo, Action, Field, Tap, Plates, s, c } from './Kit'
 export function Access({ signup = false }: { signup?: boolean }) {
   const [email, setEmail] = useState(''),
@@ -17,14 +18,14 @@ export function Access({ signup = false }: { signup?: boolean }) {
     [busy, setBusy] = useState(false)
   async function submit(reset = false) {
     if (!email.trim() || (!reset && !password))
-      return Alert.alert(
+      return showAlert(
         reset ? 'Enter your email first' : 'Enter your email and password',
       )
     setBusy(true)
     try {
       if (reset) {
         await sendPasswordResetEmail(auth, email.trim())
-        Alert.alert(
+        showAlert(
           'Check your inbox',
           'If an account exists, you’ll get a reset link.',
         )
@@ -34,7 +35,7 @@ export function Access({ signup = false }: { signup?: boolean }) {
         signup ? createUserWithEmailAndPassword : signInWithEmailAndPassword
       )(auth, email.trim(), password)
     } catch (e) {
-      Alert.alert(
+      showAlert(
         'Couldn’t continue',
         signup
           ? 'Check your email and use at least six characters for your password. If you already have an account, sign in.'
@@ -113,7 +114,7 @@ export function Access({ signup = false }: { signup?: boolean }) {
               try {
                 await signInWithEmailAndPassword(auth, '__demo__', '__demo__')
               } catch {
-                Alert.alert('Demo sign-in failed', 'Try again in a moment.')
+                showAlert('Demo sign-in failed', 'Try again in a moment.')
               } finally {
                 setBusy(false)
               }

@@ -1,4 +1,4 @@
-import { Alert, Platform } from 'react-native'
+import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import {
   GoogleSignin,
@@ -9,6 +9,7 @@ import {
   signInWithCredential,
 } from '@react-native-firebase/auth'
 import { auth } from '@/services/firebase/client'
+import { showAlert } from './AppDialog'
 import { Action } from './Kit'
 
 export function GoogleLogin({
@@ -36,12 +37,16 @@ export function GoogleLogin({
         typeof error === 'object' && error && 'code' in error
           ? String(error.code)
           : ''
-      Alert.alert(
-        'Google sign-in failed',
-        code === '10'
-          ? 'This build’s signing certificate is not registered. Try email sign-in.'
-          : 'Try again or use email sign-in.',
-      )
+      if (code === 'SIGN_IN_CANCELLED' || code === '12501') return
+      const detail =
+        code === '10' || code === 'DEVELOPER_ERROR'
+          ? 'This build’s signing certificate (SHA-1) is not registered in Firebase. Use email sign-in for now.'
+          : code === 'auth/operation-not-allowed'
+            ? 'Google sign-in is disabled in Firebase Console. Enable it or use email sign-in.'
+            : code === 'auth/network-request-failed'
+              ? 'Check your internet connection and try again.'
+              : `Try again or use email sign-in.${code ? ` (Code: ${code})` : ''}`
+      showAlert('Google sign-in failed', detail)
     } finally {
       setBusy(false)
     }
