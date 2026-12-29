@@ -64,15 +64,19 @@ async function transcribe(req, { sarvamKey, firebaseKey }) {
     .catch(() => null)
   const audio = upload?.get('file')
   const languageCode = String(upload?.get('language_code') || '').trim()
+  const baseType = (audio instanceof File ? audio.type : '').split(';')[0].trim().toLowerCase()
   if (
     !(audio instanceof File) ||
     audio.size === 0 ||
-    !['audio/mp4', 'audio/m4a', 'audio/x-m4a'].includes(audio.type)
+    !['audio/mp4', 'audio/m4a', 'audio/x-m4a'].includes(baseType)
   )
     return [400, { error: 'Record an M4A audio clip.' }]
   if (!reserve(uid)) return [429, { error: 'Voice limit reached for today.' }]
+  const cleanAudio = new File([await audio.arrayBuffer()], 'set.m4a', {
+    type: 'audio/mp4',
+  })
   const form = new FormData()
-  form.set('file', audio, 'set.m4a')
+  form.set('file', cleanAudio, 'set.m4a')
   form.set('model', 'saaras:v4')
   form.set('mode', 'codemix')
   if (/^[a-z]{2}-IN$/.test(languageCode))

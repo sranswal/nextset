@@ -155,13 +155,20 @@ export function useCoach() {
   }, [player])
 
   const playAudio = useCallback(
-    (audioBase64?: string | null) => {
-      if (!audioBase64) return
+    (audioBase64?: string | null, onDone?: () => void) => {
+      if (!audioBase64) {
+        onDone?.()
+        return
+      }
       try {
+        onDoneRef.current = onDone
         player.pause()
         player.replace({ uri: 'data:audio/wav;base64,' + audioBase64 })
         player.play()
-      } catch {}
+      } catch {
+        onDoneRef.current = undefined
+        onDone?.()
+      }
     },
     [player],
   )

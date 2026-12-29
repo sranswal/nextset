@@ -259,7 +259,7 @@ export default function Home() {
           ))}
         </View>
       )}
-      <Tap onPress={() => router.push('/edit-profile')}>
+      <Tap onPress={() => router.push('/edit-bro')}>
         <GymBroAvatar
           bro={resolveBro(p.bro)}
           emotion={

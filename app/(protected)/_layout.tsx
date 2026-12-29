@@ -13,6 +13,7 @@ export default function Layout() {
           'workout',
           'summary',
           'edit-profile',
+          'edit-bro',
           'workout-selector',
         ].map((name) => (
           <Stack.Screen key={name} name={name} />

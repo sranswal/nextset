@@ -9,7 +9,7 @@ export const SUPPORTED_LANGUAGES = [
   { code: 'bn-IN', label: 'Bengali', native: 'বাংলা', sample: '95 কেজি, 12 রেপ্স' },
   { code: 'ta-IN', label: 'Tamil', native: 'தமிழ்', sample: '95 கிலோ, 12 ரெப்ஸ்' },
   { code: 'te-IN', label: 'Telugu', native: 'తెలుగు', sample: '95 కిలో, 12 రెప్స్' },
-  { code: 'kn-IN', label: 'Kannada', native: 'ಕನ್ನಡ', sample: '95 ಕೆಜಿ, 12 ರெಪ್ಸ್' },
+  { code: 'kn-IN', label: 'Kannada', native: 'ಕನ್ನಡ', sample: '95 ಕೆಜಿ, 12 ರೆಪ್ಸ್' },
   { code: 'ml-IN', label: 'Malayalam', native: 'മലയാളം', sample: '95 കിലോ, 12 റെപ്സ്' },
   { code: 'mr-IN', label: 'Marathi', native: 'मराठी', sample: '95 किलो, 12 रेप्स' },
   { code: 'gu-IN', label: 'Gujarati', native: 'ગુજરાતી', sample: '95 કિલો, 12 રેપ્સ' },
@@ -38,7 +38,7 @@ function reserveDemoSlot() {
     dayKey = today
     dailyCount = 0
   }
-  if (dailyCount >= 250) return false
+  if (dailyCount >= 500) return false
   dailyCount++
   return true
 }
@@ -85,9 +85,25 @@ async function handleTranscribe(req, res, sarvamKey) {
     return sendJson(res, 429, { error: 'Daily demo limit reached.' })
   }
 
-  const ext = baseType.includes('webm') ? 'webm' : baseType.includes('ogg') ? 'ogg' : 'm4a'
+  const ext = baseType.includes('webm')
+    ? 'webm'
+    : baseType.includes('ogg')
+      ? 'ogg'
+      : baseType.includes('wav')
+        ? 'wav'
+        : baseType.includes('mpeg')
+          ? 'mp3'
+          : 'm4a'
+  const cleanType =
+    baseType === 'audio/x-m4a' || baseType === 'audio/m4a'
+      ? 'audio/mp4'
+      : baseType
+  // Strip MediaRecorder codec parameters (e.g. ";codecs=opus") before forwarding to Sarvam.
+  const cleanAudio = new File([await audio.arrayBuffer()], `set.${ext}`, {
+    type: cleanType,
+  })
   const form = new FormData()
-  form.set('file', audio, `set.${ext}`)
+  form.set('file', cleanAudio, `set.${ext}`)
   form.set('model', 'saaras:v4')
   form.set('mode', 'codemix')
   if (validLangs.has(lang)) form.set('language_code', lang)
@@ -196,15 +212,15 @@ async function handleCoach(req, res, sarvamKey) {
     },
     body: JSON.stringify({
       model: 'sarvam-105b',
-      reasoning_effort: 'low',
+      reasoning_effort: null,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
-      max_tokens: 1500,
+      max_tokens: 200,
       temperature: 0.6,
     }),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(12000),
   })
 
   if (!chatRes.ok) {
@@ -304,9 +320,14 @@ async function handleDemoLogin(req, res, firebaseKey) {
     return sendJson(res, 400, { error: 'Invalid JSON.' })
   }
   const email = body.demo
-    ? 'shubhamgivesdemo@gmail.com'
+    ? String(process.env.DEMO_EMAIL || '').trim()
     : String(body.email || '').trim()
-  const password = body.demo ? '12345678' : String(body.password || '')
+  const password = body.demo
+    ? String(process.env.DEMO_PASSWORD || '')
+    : String(body.password || '')
+  if (body.demo && (!email || !password)) {
+    return sendJson(res, 503, { error: 'Demo login is not configured.' })
+  }
   if (!email || !password) {
     return sendJson(res, 400, { error: 'Enter email and password.' })
   }

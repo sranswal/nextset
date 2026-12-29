@@ -43,9 +43,23 @@ async function readBody(req, limit) {
   return Buffer.concat(chunks)
 }
 
+let extraDaily = 0
+let extraDay = ''
+function reserveExtra(limit = 400) {
+  const today = new Date().toISOString().slice(0, 10)
+  if (today !== extraDay) {
+    extraDay = today
+    extraDaily = 0
+  }
+  if (extraDaily >= limit) return false
+  extraDaily++
+  return true
+}
+
 export async function handleDictate(req, res, sarvamKey) {
   if (req.method !== 'POST') return sendJson(res, 404, { error: 'Route not found.' })
   if (!sarvamKey) return sendJson(res, 503, { error: 'Sarvam API key is not configured.' })
+  if (!reserveExtra()) return sendJson(res, 429, { error: 'Daily voice limit reached. Try again tomorrow.' })
   if (Number(req.headers['content-length']) > maxAudioBytes) {
     return sendJson(res, 413, { error: 'Recording too large.' })
   }
@@ -65,11 +79,34 @@ export async function handleDictate(req, res, sarvamKey) {
   const lang = String(upload?.get('language_code') || '').trim()
   const exercise = String(upload?.get('exercise') || 'Leg Press').slice(0, 60)
   const purpose = String(upload?.get('purpose') || 'set')
-  const baseType = (audio.type || 'audio/mp4').split(';')[0].trim()
-  const ext = baseType.includes('webm') ? 'webm' : baseType.includes('ogg') ? 'ogg' : 'm4a'
+  const baseType = (audio.type || 'audio/mp4').split(';')[0].trim().toLowerCase()
+  const cleanType =
+    baseType === 'audio/webm'
+      ? 'audio/webm'
+      : baseType === 'audio/ogg'
+        ? 'audio/ogg'
+        : baseType === 'audio/wav' || baseType === 'audio/x-wav'
+          ? 'audio/wav'
+          : baseType === 'audio/mpeg'
+            ? 'audio/mpeg'
+            : 'audio/mp4'
+  const ext =
+    cleanType === 'audio/webm'
+      ? 'webm'
+      : cleanType === 'audio/ogg'
+        ? 'ogg'
+        : cleanType === 'audio/wav'
+          ? 'wav'
+          : cleanType === 'audio/mpeg'
+            ? 'mp3'
+            : 'm4a'
+  // Sarvam rejects MediaRecorder MIME strings containing codec params like "audio/webm;codecs=opus".
+  const cleanAudio = new File([await audio.arrayBuffer()], `audio.${ext}`, {
+    type: cleanType,
+  })
 
   const form = new FormData()
-  form.set('file', audio, `dictate.${ext}`)
+  form.set('file', cleanAudio, `dictate.${ext}`)
   form.set('model', 'dictate-v1')
   form.set('mode', 'transcribe')
   if (/^[a-z]{2}-IN$/.test(lang)) form.set('language_code', lang)
@@ -87,30 +124,34 @@ export async function handleDictate(req, res, sarvamKey) {
     }),
   )
 
+  // Keep live conversational turns snappy by hitting Saaras v4 directly (~240ms).
+  // Use Dictate v1 with a short timeout for set logging and workout notes.
   let dictateOk = false
-  try {
-    const upstream = await fetch('https://api.sarvam.ai/v2/dictate', {
-      method: 'POST',
-      headers: { 'api-subscription-key': sarvamKey },
-      body: form,
-      signal: AbortSignal.timeout(6000),
-    })
-    if (upstream.ok) {
-      const data = await upstream.json()
-      const text = String(data?.transcript || data?.text || data?.output || '').trim()
-      if (text) {
-        dictateOk = true
-        return sendJson(res, 200, { text, model: 'dictate-v1' })
+  if (purpose !== 'ask') {
+    try {
+      const upstream = await fetch('https://api.sarvam.ai/v2/dictate', {
+        method: 'POST',
+        headers: { 'api-subscription-key': sarvamKey },
+        body: form,
+        signal: AbortSignal.timeout(2500),
+      })
+      if (upstream.ok) {
+        const data = await upstream.json()
+        const text = String(data?.transcript || data?.text || data?.output || '').trim()
+        if (text) {
+          dictateOk = true
+          return sendJson(res, 200, { text, model: 'dictate-v1' })
+        }
       }
+    } catch {
+      /* Fast fallback to Saaras v4 below */
     }
-  } catch {
-    /* Fast fallback to Saaras v4 below */
   }
   if (dictateOk) return
 
   // Fast fallback to Saaras v4
   const fbForm = new FormData()
-  fbForm.set('file', audio, `set.${ext}`)
+  fbForm.set('file', cleanAudio, `set.${ext}`)
   fbForm.set('model', 'saaras:v4')
   fbForm.set('mode', 'codemix')
   if (/^[a-z]{2}-IN$/.test(lang)) fbForm.set('language_code', lang)
@@ -177,6 +218,7 @@ async function structureWorkoutChart(rawText, sarvamKey) {
 export async function handleDocumentImport(req, res, sarvamKey) {
   if (req.method !== 'POST') return sendJson(res, 404, { error: 'Route not found.' })
   if (!sarvamKey) return sendJson(res, 503, { error: 'Sarvam API key is not configured.' })
+  if (!reserveExtra()) return sendJson(res, 429, { error: 'Daily document import limit reached. Try again tomorrow.' })
   if (Number(req.headers['content-length']) > maxDocBytes) {
     return sendJson(res, 413, { error: 'Document too large (max 2 MB).' })
   }
@@ -256,6 +298,7 @@ export async function handleDocumentImport(req, res, sarvamKey) {
 export async function handleSuggestPlan(req, res, sarvamKey) {
   if (req.method !== 'POST') return sendJson(res, 404, { error: 'Route not found.' })
   if (!sarvamKey) return sendJson(res, 503, { error: 'Sarvam API key is not configured.' })
+  if (!reserveExtra()) return sendJson(res, 429, { error: 'Daily plan suggestion limit reached. Try again tomorrow.' })
   const raw = await readBody(req, 16 * 1024)
   if (!raw) return sendJson(res, 413, { error: 'Request too large.' })
   let body = {}
@@ -369,6 +412,9 @@ export async function handleReadiness(req, res, sarvamKey) {
   if (!sarvamKey || readiness === 'normal') {
     return sendJson(res, 200, fallback)
   }
+  if (!reserveExtra()) {
+    return sendJson(res, 200, fallback)
+  }
 
   try {
     const aiRes = await fetch('https://api.sarvam.ai/v1/chat/completions', {
@@ -379,8 +425,8 @@ export async function handleReadiness(req, res, sarvamKey) {
       },
       body: JSON.stringify({
         model: 'sarvam-105b',
-        reasoning_effort: 'low',
-        max_tokens: 1500,
+        reasoning_effort: null,
+        max_tokens: 160,
         temperature: 0.5,
         messages: [
           {
@@ -431,6 +477,13 @@ export async function handleAssistant(req, res, sarvamKey) {
     return sendJson(res, 200, {
       action: 'none',
       reply: 'Voice assistant is ready once connected.',
+      audioBase64: null,
+    })
+  }
+  if (!reserveExtra()) {
+    return sendJson(res, 429, {
+      action: 'none',
+      reply: 'Daily voice assistant limit reached. Try again tomorrow.',
       audioBase64: null,
     })
   }
@@ -506,19 +559,57 @@ export async function handleAssistant(req, res, sarvamKey) {
   }
 
   // Global voice-first app navigation + stats + agentic Gym Bro assistant
-  const tLower = transcript.toLowerCase()
+  const tLower = transcript.toLowerCase().trim()
+  const isQuestion =
+    /\?/.test(tLower) ||
+    /\b(what|what's|whats|which|when|how\s+much|how\s+many|did\s+i|have\s+i|is\s+my|are\s+my|kya|kitna|kitni|kitne|kab|kaun|batao)\b/.test(
+      tLower,
+    )
+  const hasNavVerb = /\b(open|go\s+to|take\s+me|navigate|show\s+me|switch\s+to|view|see|kholo|dikhao)\b/.test(
+    tLower,
+  )
   let action = 'none'
-  if (/\b(quick|10 min|ten min)\b/.test(tLower)) action = 'quick_workout'
-  else if (/\b(start|begin|resume)\b.*\b(workout|session|train|gym)\b|\blet'?s train\b/.test(tLower)) action = 'start_workout'
-  else if (/\b(progress|analytics|chart|streak)\b/.test(tLower) && /\b(show|open|go|see|view)\b/.test(tLower)) action = 'nav_progress'
-  else if (/\b(plans?|import|document|custom)\b/.test(tLower) && /\b(show|open|go|see|view)\b/.test(tLower)) action = 'nav_plans'
-  else if (/\b(history|past|previous)\b/.test(tLower) && /\b(show|open|go|see|view)\b/.test(tLower)) action = 'nav_history'
-  else if (/\b(edit profile|edit plan|customize)\b/.test(tLower)) action = 'nav_edit_profile'
-  else if (/\b(profile|settings|language|account)\b/.test(tLower) && /\b(show|open|go|see|view)\b/.test(tLower)) action = 'nav_profile'
-  else if (/\b(home|today)\b/.test(tLower) && /\b(show|open|go|back)\b/.test(tLower)) action = 'nav_home'
-  else if (/\b(beat|tired|exhausted|sore)\b/.test(tLower)) action = 'set_readiness_beat'
-  else if (/\b(fresh|energized|strong|hyped)\b/.test(tLower)) action = 'set_readiness_fresh'
-  else if (/\b(normal readiness|feeling normal|back to normal)\b/.test(tLower)) action = 'set_readiness_normal'
+  if (/\b(quick|10 min|ten min|jaldi)\b/.test(tLower) && !isQuestion) action = 'quick_workout'
+  else if (
+    !isQuestion &&
+    /\b(start|begin|resume|shuru)\b.*\b(workout|session|train|gym|leg|push|pull|karo|karte)\b|\blet'?s train\b|\bworkout\s+shuru\b/.test(tLower)
+  ) action = 'start_workout'
+  else if (
+    !isQuestion &&
+    /\b(customize|change|edit|configure|switch)\b.*\b(gym\s*bro|bro|partner|coach|rhea|kabir)\b/.test(tLower)
+  ) action = 'nav_bro'
+  else if (
+    !isQuestion &&
+    (
+      (/\b(progress|analytics|chart|charts|streak|prs?|personal\s+records?|records?|stats)\b/.test(tLower) &&
+        (hasNavVerb || /\bshow\b/.test(tLower))) ||
+      /^\s*(my\s+)?(progress|analytics|prs?)\s*[.!]*$/.test(tLower)
+    )
+  ) action = 'nav_progress'
+  else if (
+    !isQuestion &&
+    /\b(plans?|import|document|custom)\b/.test(tLower) &&
+    (hasNavVerb || /\bshow\b/.test(tLower))
+  ) action = 'nav_plans'
+  else if (
+    !isQuestion &&
+    /\b(history|past|previous|purane)\b/.test(tLower) &&
+    (hasNavVerb || /\bshow\b/.test(tLower))
+  ) action = 'nav_history'
+  else if (!isQuestion && /\b(edit profile|edit plan|change plan)\b/.test(tLower)) action = 'nav_edit_profile'
+  else if (
+    !isQuestion &&
+    /\b(profile|settings|language|account|bhasha)\b/.test(tLower) &&
+    (hasNavVerb || /\b(show|change)\b/.test(tLower))
+  ) action = 'nav_profile'
+  else if (
+    !isQuestion &&
+    /\b(home|today|dashboard)\b/.test(tLower) &&
+    (hasNavVerb || /\b(show|back)\b/.test(tLower))
+  ) action = 'nav_home'
+  else if (!isQuestion && /\b(beat|tired|exhausted|sore|thak|low energy)\b/.test(tLower)) action = 'set_readiness_beat'
+  else if (!isQuestion && /\b(fresh|energized|strong|hyped|full energy)\b/.test(tLower)) action = 'set_readiness_fresh'
+  else if (!isQuestion && /\b(normal readiness|feeling normal|back to normal)\b/.test(tLower)) action = 'set_readiness_normal'
 
   const stats = body.stats && typeof body.stats === 'object' ? body.stats : {}
   const personality = body.bro?.broPersonality || 'roast'
@@ -533,6 +624,11 @@ export async function handleAssistant(req, res, sarvamKey) {
     }
   }
 
+  const rawHistory = Array.isArray(body.history) ? body.history.slice(-6) : []
+  const chatHistory = rawHistory
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
+    .map((m) => ({ role: m.role, content: m.text.trim().slice(0, 260) }))
+
   let reply = ''
   const emotion =
     action === 'set_readiness_beat'
@@ -541,6 +637,8 @@ export async function handleAssistant(req, res, sarvamKey) {
         ? 'hyped'
         : 'proud'
 
+  const llmStart = Date.now()
+  let llmOk = false
   try {
     const aiRes = await fetch('https://api.sarvam.ai/v1/chat/completions', {
       method: 'POST',
@@ -550,42 +648,67 @@ export async function handleAssistant(req, res, sarvamKey) {
       },
       body: JSON.stringify({
         model: 'sarvam-105b',
-        reasoning_effort: 'low',
-        max_tokens: 1500,
+        reasoning_effort: null,
+        max_tokens: 220,
         temperature: 0.6,
         messages: [
           {
             role: 'system',
             content:
-              `You are ${broName}, a real ${broGender} gym bro and training partner inside the NextSet app (personality: ${personality}, strength tier: ${tier}). ` +
-              `Reply naturally as a friend and coach in ${languageCode} (1 to 2 short spoken sentences, no markdown, no emojis). ` +
-              `Use the user's real NextSet data to answer questions accurately (PRs, weights, weekly goal, today's workout, notes). ` +
-              `If they just say hi or chat casually, respond warmly in character. ` +
-              `User context: ${JSON.stringify(stats).slice(0, 1500)}`,
+              `You are ${broName}, a real ${broGender} gym bro and training partner inside NextSet (personality: ${personality}, strength tier: ${tier}). ` +
+              `Reply naturally like a close gym friend talking aloud (1 to 2 crisp sentences max, no markdown, no emojis). ` +
+              `Match the user's language and script (Hindi/Hinglish/English/regional). ` +
+              `Use the user's real NextSet data (including exerciseRecords with exact last set and est1RM_PR) to answer questions directly with exact numbers. ` +
+              `Remember prior messages in this chat for follow-up questions. ` +
+              `User context: ${JSON.stringify(stats).slice(0, 1800)}`,
           },
+          ...chatHistory,
           { role: 'user', content: transcript },
         ],
       }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(12000),
     })
     if (aiRes.ok) {
       const data = await aiRes.json()
       const txt = String(data?.choices?.[0]?.message?.content || '')
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
         .replace(/[*_`#]/g, '')
         .trim()
         .slice(0, 320)
-      if (txt) reply = txt
+      if (txt) {
+        reply = txt
+        llmOk = true
+      }
     }
   } catch {}
+  const llmMs = Date.now() - llmStart
 
   if (!reply) {
+    const topRecs = Array.isArray(stats.exerciseRecords)
+      ? stats.exerciseRecords.slice(0, 3).map((r) => `${r.name}: ${r.est1RM_PR || r.last}`).join(', ')
+      : ''
     reply =
       action === 'nav_progress'
-        ? `Opening your Progress! You have logged ${stats.weeklyDays ?? 0} of ${stats.goalDays ?? 3} days this week.`
-        : `Hey, I'm ${broName} — ready when you are! Ask about your PRs, today's ${stats.activeWorkoutName || 'workout'}, or tell me to start.`
+        ? `Opening Progress! You have logged ${stats.weeklyDays ?? 0} of ${stats.goalDays ?? 4} days this week.`
+        : action === 'nav_bro'
+          ? `Opening ${broName}'s customization screen.`
+          : action === 'nav_plans'
+            ? `Opening your workout plans.`
+            : action === 'nav_history'
+              ? `Opening your workout history.`
+              : action === 'start_workout' || action === 'quick_workout'
+                ? `Let's get after ${stats.activeWorkoutName || 'today’s workout'} — starting now!`
+                : action === 'set_readiness_beat'
+                  ? `Got it, adjusted today for lower energy. Move clean!`
+                  : action === 'set_readiness_fresh'
+                    ? `Love that energy! Push for a PR today.`
+                    : topRecs && /\bpr\b|प्र|रिकॉर्ड/i.test(transcript)
+                      ? `Your current PRs are ${topRecs}.`
+                      : `Sorry, I missed that for a second — say it again?`
   }
 
   let audioBase64 = null
+  const ttsStart = Date.now()
   if (body.speak !== false && reply) {
     try {
       const tts = await fetch('https://api.sarvam.ai/text-to-speech', {
@@ -600,7 +723,7 @@ export async function handleAssistant(req, res, sarvamKey) {
           model: 'bulbul:v3',
           speaker: broGender === 'female' ? 'priya' : 'shubh',
         }),
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(10000),
       })
       if (tts.ok) {
         const td = await tts.json()
@@ -608,6 +731,16 @@ export async function handleAssistant(req, res, sarvamKey) {
       }
     } catch {}
   }
+  const ttsMs = body.speak !== false ? Date.now() - ttsStart : 0
 
-  return sendJson(res, 200, { action, emotion, switchWorkout: switchTarget, reply, audioBase64 })
+  return sendJson(res, 200, {
+    action,
+    emotion,
+    switchWorkout: switchTarget,
+    reply,
+    audioBase64,
+    llmOk,
+    llmMs,
+    ttsMs,
+  })
 }

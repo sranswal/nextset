@@ -18,6 +18,7 @@ import {
   defaultBro,
   resolveBro,
 } from '@/constants/gymbro'
+import { COACH_LANGUAGES, getCoachLanguage } from '@/constants/languages'
 import { Action, Field, Head, Page, Round, Tap, c, s } from '@/components/Kit'
 import { AvatarSelector } from '@/components/profile/AvatarSelector'
 
@@ -267,6 +268,38 @@ export default function EditProfile() {
             if (found) change({ bro: { ...bro, broTier: found.id } })
           },
         )}
+        <Text style={s.small}>
+          Voice language ({getCoachLanguage(p.language).label})
+        </Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {COACH_LANGUAGES.map((lang) => {
+            const active = getCoachLanguage(p.language).code === lang.code
+            return (
+              <Tap
+                key={lang.code}
+                onPress={() => change({ language: lang.code })}
+                style={{
+                  paddingHorizontal: 11,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  backgroundColor: active ? c.primary : c.surface2,
+                  borderWidth: 1,
+                  borderColor: active ? c.primary : c.border,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontFamily: 'Bold',
+                    color: active ? c.background : c.text,
+                  }}
+                >
+                  {lang.native}
+                </Text>
+              </Tap>
+            )
+          })}
+        </View>
       </View>
     </Page>
   )

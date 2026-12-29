@@ -111,11 +111,7 @@ export function Access({ signup = false }: { signup?: boolean }) {
             onPress={async () => {
               setBusy(true)
               try {
-                await signInWithEmailAndPassword(
-                  auth,
-                  'shubhamgivesdemo@gmail.com',
-                  '12345678',
-                )
+                await signInWithEmailAndPassword(auth, '__demo__', '__demo__')
               } catch {
                 Alert.alert('Demo sign-in failed', 'Try again in a moment.')
               } finally {

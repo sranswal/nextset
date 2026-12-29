@@ -43,6 +43,7 @@ export default function Library() {
 
   const [focus, setFocus] = useState('')
   const [suggesting, setSuggesting] = useState(false)
+  const [suggestNote, setSuggestNote] = useState('')
 
   const [customName, setCustomName] = useState('')
   const [exName, setExName] = useState('')
@@ -192,11 +193,11 @@ export default function Library() {
       | undefined
     const user = auth.currentUser
     if (!voiceEndpoint || !user) {
-      setNote('Sign in to generate a plan with Sarvam 105B.')
+      setSuggestNote('Sign in to generate a plan with Sarvam 105B.')
       return
     }
     setSuggesting(true)
-    setNote('')
+    setSuggestNote('')
     try {
       const token = await user.getIdToken()
       const endpoint = voiceEndpoint.replace(
@@ -221,9 +222,13 @@ export default function Library() {
       if (!res.ok) throw Error(data.error || 'Could not suggest plan.')
       setPlanTitle(data.name || 'Suggested Plan')
       setParsed(Array.isArray(data.exercises) ? data.exercises : [])
-      setNote(`Suggested “${data.name}” (${data.exercises?.length ?? 0} exercises).`)
+      setSuggestNote(
+        `Suggested “${data.name}” (${data.exercises?.length ?? 0} exercises) — review & save below.`,
+      )
     } catch (e) {
-      setNote(e instanceof Error ? e.message : 'Plan suggestion failed.')
+      setSuggestNote(
+        e instanceof Error ? e.message : 'Plan suggestion failed.',
+      )
     } finally {
       setSuggesting(false)
     }
@@ -332,6 +337,7 @@ export default function Library() {
           disabled={suggesting}
           onPress={() => void suggestPlan()}
         />
+        {!!suggestNote && <Text style={s.body}>{suggestNote}</Text>}
       </View>
 
       <View style={s.card}>
@@ -385,7 +391,7 @@ export default function Library() {
             disabled={isWorkoutActive}
             onPress={() => {
               addCustomWorkout(planTitle, parsed)
-              router.back()
+              goDone()
             }}
           />
         )}
@@ -468,7 +474,7 @@ export default function Library() {
             disabled={isWorkoutActive}
             onPress={() => {
               addCustomWorkout(customName || 'Custom Plan', draftItems)
-              router.back()
+              goDone()
             }}
           />
         )}

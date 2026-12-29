@@ -54,7 +54,10 @@ export function VoiceSet({
   languageCode,
   exercise,
   purpose = 'set',
+  hint,
+  hideTranscript = false,
   onNote,
+  onPhaseChange,
   autoListenSignal = 0,
   autoConfirm = false,
 }: {
@@ -63,7 +66,10 @@ export function VoiceSet({
   languageCode?: string
   exercise?: string
   purpose?: 'set' | 'note' | 'ask'
+  hint?: string
+  hideTranscript?: boolean
   onNote?: (text: string) => void
+  onPhaseChange?: (phase: 'idle' | 'preparing' | 'recording' | 'sending') => void
   autoListenSignal?: number
   autoConfirm?: boolean
 }) {
@@ -80,6 +86,9 @@ export function VoiceSet({
   const [phase, setPhase] = useState<
     'idle' | 'preparing' | 'recording' | 'sending'
   >('idle')
+  useEffect(() => {
+    onPhaseChange?.(phase)
+  }, [phase, onPhaseChange])
   const [transcript, setTranscript] = useState('')
   const [message, setMessage] = useState('')
   const [draft, setDraft] = useState<ReturnType<typeof parseSet>>(null)
@@ -148,7 +157,17 @@ export function VoiceSet({
       const form = new FormData()
       if (Platform.OS === 'web') {
         const blob = await (await fetch(uri)).blob()
-        form.append('file', blob, 'set.webm')
+        const baseMime = (blob.type || 'audio/webm').split(';')[0].trim().toLowerCase()
+        const ext =
+          baseMime.includes('mp4') || baseMime.includes('m4a')
+            ? 'm4a'
+            : baseMime.includes('ogg')
+              ? 'ogg'
+              : baseMime.includes('wav')
+                ? 'wav'
+                : 'webm'
+        const cleanBlob = new Blob([blob], { type: baseMime })
+        form.append('file', cleanBlob, `set.${ext}`)
       } else {
         form.append('file', {
           uri,
@@ -252,19 +271,22 @@ export function VoiceSet({
         heardSpeech.current = false
         silentSince.current = 0
         setPhase('recording')
-        timer.current = setTimeout(() => void stop(), 10000)
+        timer.current = setTimeout(
+          () => void stop(),
+          purpose === 'ask' ? 8000 : 10000,
+        )
         vad.current = setInterval(() => {
           if (!recording.current) return
           const db = recorder.getStatus().metering
           if (typeof db !== 'number') return
-          if (db > -36) {
+          if (db > -38) {
             heardSpeech.current = true
             silentSince.current = 0
-          } else if (heardSpeech.current && db < -42) {
+          } else if (heardSpeech.current && db < -45) {
             if (!silentSince.current) silentSince.current = Date.now()
-            else if (Date.now() - silentSince.current > 1400) void stop()
+            else if (Date.now() - silentSince.current > 850) void stop()
           }
-        }, 250)
+        }, 180)
       } catch (error) {
         await setAudioModeAsync({ allowsRecording: false }).catch(() => {})
         throw error
@@ -280,15 +302,15 @@ export function VoiceSet({
   return (
     <View style={{ gap: 8 }}>
       <Action
-        secondary
-        icon="mic-outline"
+        secondary={phase !== 'recording'}
+        icon={phase === 'recording' ? 'stop-circle-outline' : 'mic-outline'}
         title={
           phase === 'recording'
-            ? 'Stop and transcribe'
+            ? 'Tap to send'
             : phase === 'sending'
-              ? 'Listening back…'
+              ? 'Transcribing…'
               : phase === 'preparing'
-                ? 'Starting microphone…'
+                ? 'Starting mic…'
                 : purpose === 'note'
                   ? 'Dictate workout note'
                   : purpose === 'ask'
@@ -300,10 +322,17 @@ export function VoiceSet({
       />
       <Text style={s.body}>
         {phase === 'recording'
-          ? 'Listening · auto-stops when you finish speaking'
-          : 'Try “Bees kilo, dus reps.” Audio is sent to Sarvam for transcription.'}
+          ? 'Listening… tap “Tap to send” when done'
+          : hint ??
+            (purpose === 'note'
+              ? 'Speak freely, e.g. “Left knee felt tight, bump bench next time.”'
+              : purpose === 'ask'
+                ? 'Speak or type below in English, Hinglish, or 10 Indian languages.'
+                : 'Try “Bees kilo, dus reps.” Audio is sent to Sarvam for transcription.')}
       </Text>
-      {!!transcript && <Text style={s.body}>Heard “{transcript}”</Text>}
+      {!hideTranscript && !!transcript && (
+        <Text style={s.body}>Heard “{transcript}”</Text>
+      )}
       {!!message && (
         <Text accessibilityLiveRegion="polite" style={s.body}>
           {message}

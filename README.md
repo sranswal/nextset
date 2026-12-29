@@ -26,8 +26,9 @@
 ### Animated AI Gym Bro & Hands-Free Loop
 - **A Real Gym Bro Identity:** Customize your partner's **name**, **gender** (`male` / `female`), **personality** (`Roast`, `Hype`, `Stoic`, `Science`), and **strength tier** (`Stronger`, `Equal`, `Beginner`).
 - **Live In-App Character:** Animated SVG Gym Bro reacts with `HYPED`, `PROUD`, `ROASTING`, `LOCKED IN`, and `RESTING` states plus `NEW PR` celebration badges directly on your workout screen.
-- **Hands-Free Conversational Mode:** Toggle hands-free loop so the mic re-opens automatically after your Gym Bro finishes speaking. Issue live voice commands like *"add 15 seconds"*, *"skip rest"*, *"drop 5 kg"*, or *"add a set"*.
-- **11-Language Voice + Coaching:** Understands natural speech, self-corrections, and regional numerals across `en-IN` and 10 Indian languages in [`parseSet.ts`](src/services/voice/parseSet.ts).
+- **Conversational Voice Orb (Multi-Turn):** Tap the center lime mic anywhere in the app to talk hands-free with your Gym Bro. Multi-turn chat bubbles remember prior turns, `AUTO-LISTEN` re-opens the mic after each spoken reply (with barge-in interrupt), questions like *"What is my leg press PR?"* answer inline with exact numbers, and commands like *"Show my PRs"*, *"Open plans"*, *"Customize my gym bro"*, or *"Workout shuru karo"* trigger instant actions.
+- **Dedicated Gym Bro Customizer & 11-Language Pickers:** Tap your Gym Bro on **Today** to customize only your partner (`name`, `gender`, `personality`, `strength tier`, and voice language) with a live animated preview. Language selectors are also built right into **Onboarding** and **Edit Profile**.
+- **Low-Latency Sarvam Loop:** Live voice chat uses `saaras:v4` directly (`purpose: "ask"`), `sarvam-105b` with `reasoning_effort: null` (~140-200 ms LLM latency), and `bulbul:v3` spoken coaching across `en-IN` and 10 Indian languages in [`parseSet.ts`](src/services/voice/parseSet.ts). Browser `MediaRecorder` codecs (`audio/webm;codecs=opus`) are normalized automatically server- and client-side.
 
 ### Real-Gym Utility (Zero Clutter)
 - **1-Tap Readiness (`Fresh / Normal / Beat`):** Feeling beat? Tap **Beat** on Today and Sarvam 105B trims 1 set per lift and swaps heavy movements for lighter bodyweight variations automatically.
@@ -82,7 +83,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **`saaras:v4`** | `/voice/set` | Code-mixed speech-to-text for hands-free set logging (`"Bees kilo, dus reps"`) |
 | **`dictate-v1`** | `/voice/dictate` | Gym-vocabulary dictation for sets, post-workout notes, and mid-rest questions |
-| **`sarvam-105b`** | `/voice/coach`, `/voice/suggest-plan`, `/voice/readiness` | In-character Gym Bro coaching, custom plan builder, and readiness scaling |
+| **`sarvam-105b`** | `/voice/coach`, `/voice/assistant`, `/voice/suggest-plan`, `/voice/readiness` | Low-latency multi-turn Gym Bro coaching (`reasoning_effort: null`), custom plan builder, and readiness scaling |
 | **`bulbul:v3`** | `/voice/coach` | Expressive spoken coaching cues (`priya` / `shubh`) across 11 languages |
 | **`sarvam-translate:v1`** | `/voice/coach` | Real-time exercise name translation across 10 Indian languages |
 | **`doc-ai`** | `/voice/import-chart` | Extracts exercises, sets, and reps from uploaded workout chart images/PDFs |
@@ -143,7 +144,9 @@ npm run android          # Android native build (or npm run ios / npm run web)
 
 ### Server & Vercel Deployment (`server/`)
 - **Root Directory:** `server/`
-- **Required Env Vars:** `SARVAM_API_KEY`, `FIREBASE_API_KEY`
+- **Proxy Handlers:** `server/api/*.js` delegating to `server/demo-handler.mjs`, `server/sarvam-extras.mjs`, and `server/voice-handler.mjs`
+- **Required Env Vars:** `SARVAM_API_KEY`, `FIREBASE_API_KEY`, `DEMO_EMAIL`, `DEMO_PASSWORD` (no keys or passwords are stored in the repository)
+- **Live Web Demo:** `https://try-nextset.vercel.app/` (includes a **1-click Demo User** with 4 weeks of seeded workout history, PR trends, and live voice)
 - **Mobile Build Env:** `EXPO_PUBLIC_VOICE_URL=https://try-nextset.vercel.app/voice/set`
 
 </details>
