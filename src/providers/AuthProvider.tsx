@@ -1,4 +1,5 @@
 import { useEffect, ReactNode } from 'react'
+import { View } from 'react-native'
 import { onAuthStateChanged } from '@react-native-firebase/auth'
 import { auth } from '@/services/firebase/client'
 import { useAuthStore } from '@/stores/authStore'
@@ -24,5 +25,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       stop?.()
     }
   }, [])
-  return loading ? null : children
+  return loading ? (
+    <View style={{ flex: 1, backgroundColor: '#101112' }} />
+  ) : (
+    children
+  )
 }

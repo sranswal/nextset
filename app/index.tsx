@@ -1,3 +1,4 @@
+import { View } from 'react-native'
 import { useWorkoutStore } from '@/stores/workoutStore'
 import { Redirect } from 'expo-router'
 
@@ -10,7 +11,7 @@ export default function Index() {
   const loading = useAuthStore((state) => state.loading)
 
   if (loading) {
-    return null
+    return <View style={{ flex: 1, backgroundColor: '#101112' }} />
   }
 
   if (!user) {

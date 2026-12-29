@@ -1,3 +1,4 @@
+import { View } from 'react-native'
 import { useFonts } from 'expo-font'
 import { StatusBar } from 'expo-status-bar'
 import { Stack } from 'expo-router'
@@ -15,13 +16,19 @@ export default function RootLayout() {
     Bold: require('@expo-google-fonts/manrope/800ExtraBold/Manrope_800ExtraBold.ttf'),
   })
   const user = useAuthStore((s) => s.user)
-  if (!loaded && !error) return null
+  if (!loaded && !error)
+    return <View style={{ flex: 1, backgroundColor: '#101112' }} />
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ backgroundColor: '#101112' }}>
       <StatusBar style="light" />
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <Stack screenOptions={{ headerShown: false }}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: '#101112' },
+            }}
+          >
             <Stack.Screen name="index" />
             <Stack.Protected guard={!!user}>
               <Stack.Screen name="(protected)" />
