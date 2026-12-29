@@ -112,6 +112,17 @@ type WorkoutStore = {
     name: string,
     items: { name: string; sets: number; reps: string }[],
   ) => string
+  updateExerciseTarget: (
+    targetName: string,
+    sets?: number,
+    reps?: string,
+  ) => boolean
+  addExerciseToActivePlan: (
+    name: string,
+    sets?: number,
+    reps?: string,
+  ) => string
+  removeExerciseFromActivePlan: (targetName: string) => boolean
   removeCustomWorkout: (id: string) => void
   saveLastNote: (note: string) => void
   startWorkout: (id: string) => void
@@ -264,6 +275,198 @@ export const useWorkoutStore = create<WorkoutStore>()(
           actualExerciseMap: {},
         }))
         return id
+      },
+      updateExerciseTarget: (targetName, sets, reps) => {
+        const state = get()
+        const q = targetName.toLowerCase().trim()
+        if (!q) return false
+        const active = getActiveWorkout(state)
+        const patchStep = (step: WorkoutTemplate['steps'][number]) => {
+          if (step.type !== 'exercise') return step
+          const mappedId =
+            state.actualExerciseMap[step.exerciseId] || step.exerciseId
+          const origName = (
+            EXERCISES[step.exerciseId]?.name ??
+            state.customExercises?.[step.exerciseId]?.name ??
+            step.exerciseId
+          ).toLowerCase()
+          const mappedName = (
+            EXERCISES[mappedId]?.name ??
+            state.customExercises?.[mappedId]?.name ??
+            mappedId
+          ).toLowerCase()
+          const hit =
+            origName === q ||
+            origName.includes(q) ||
+            q.includes(origName) ||
+            mappedName === q ||
+            mappedName.includes(q) ||
+            q.includes(mappedName)
+          if (!hit) return step
+          return {
+            ...step,
+            sets:
+              typeof sets === 'number' && Number.isFinite(sets)
+                ? Math.max(1, Math.min(8, Math.round(sets)))
+                : step.sets,
+            reps: reps?.trim() ? reps.trim().slice(0, 16) : step.reps,
+          }
+        }
+        const nextSteps = active.steps.map(patchStep)
+        const changed = nextSteps.some((s, i) => s !== active.steps[i])
+        if (!changed) return false
+        if (state.isWorkoutActive && state.frozen) {
+          set({ frozen: { ...state.frozen, steps: nextSteps } })
+          return true
+        }
+        if (active.id.startsWith('custom-')) {
+          set({
+            customWorkouts: (state.customWorkouts ?? []).map((w) =>
+              w.id === active.id ? { ...w, steps: nextSteps } : w,
+            ),
+          })
+          return true
+        }
+        const id = 'custom-' + Date.now()
+        const copy: WorkoutTemplate = {
+          ...active,
+          id,
+          name: active.name.endsWith(' (Custom)')
+            ? active.name
+            : `${active.name} (Custom)`,
+          steps: nextSteps,
+        }
+        set({
+          customWorkouts: [...(state.customWorkouts ?? []), copy],
+          activeWorkoutId: id,
+        })
+        return true
+      },
+      addExerciseToActivePlan: (name, sets = 3, reps = '8-12') => {
+        const clean = name.trim()
+        if (!clean) return ''
+        const state = get()
+        const all = Object.values(EXERCISES)
+        const q = clean.toLowerCase()
+        const existing =
+          all.find((e) => e.name.toLowerCase() === q) ??
+          Object.values(state.customExercises ?? {}).find(
+            (e) => e.name.toLowerCase() === q,
+          ) ??
+          all.find(
+            (e) =>
+              q.includes(e.name.toLowerCase()) ||
+              e.name.toLowerCase().includes(q),
+          )
+        const exerciseId =
+          existing?.id ??
+          get().addCustomExercise(
+            clean,
+            state.prefs?.gym === false ? 'bodyweight' : 'gym',
+          )
+        const active = getActiveWorkout(get())
+        const nextSteps: WorkoutTemplate['steps'] = [
+          ...active.steps,
+          {
+            type: 'exercise',
+            exerciseId,
+            sets: Math.max(1, Math.min(8, Math.round(sets || 3))),
+            reps: reps?.trim() ? reps.trim().slice(0, 16) : '8-12',
+          },
+        ]
+        if (state.isWorkoutActive && state.frozen) {
+          set({ frozen: { ...state.frozen, steps: nextSteps } })
+          return existing?.name ?? clean
+        }
+        if (active.id.startsWith('custom-')) {
+          set({
+            customWorkouts: (get().customWorkouts ?? []).map((w) =>
+              w.id === active.id ? { ...w, steps: nextSteps } : w,
+            ),
+          })
+          return existing?.name ?? clean
+        }
+        const id = 'custom-' + Date.now()
+        const copy: WorkoutTemplate = {
+          ...active,
+          id,
+          name: active.name.endsWith(' (Custom)')
+            ? active.name
+            : `${active.name} (Custom)`,
+          estimatedDuration: active.estimatedDuration + 5,
+          steps: nextSteps,
+        }
+        set({
+          customWorkouts: [...(get().customWorkouts ?? []), copy],
+          activeWorkoutId: id,
+        })
+        return existing?.name ?? clean
+      },
+      removeExerciseFromActivePlan: (targetName) => {
+        const state = get()
+        const q = targetName.toLowerCase().trim()
+        if (!q) return false
+        const active = getActiveWorkout(state)
+        const exSteps = active.steps.filter((s) => s.type === 'exercise')
+        if (exSteps.length <= 1) return false
+        const idx = active.steps.findIndex((step) => {
+          if (step.type !== 'exercise') return false
+          const mappedId =
+            state.actualExerciseMap[step.exerciseId] || step.exerciseId
+          const origName = (
+            EXERCISES[step.exerciseId]?.name ??
+            state.customExercises?.[step.exerciseId]?.name ??
+            step.exerciseId
+          ).toLowerCase()
+          const mappedName = (
+            EXERCISES[mappedId]?.name ??
+            state.customExercises?.[mappedId]?.name ??
+            mappedId
+          ).toLowerCase()
+          return (
+            origName === q ||
+            origName.includes(q) ||
+            q.includes(origName) ||
+            mappedName === q ||
+            mappedName.includes(q) ||
+            q.includes(mappedName)
+          )
+        })
+        if (idx < 0) return false
+        const nextSteps = active.steps.filter((_, i) => i !== idx)
+        if (state.isWorkoutActive && state.frozen) {
+          const nextIndex = Math.min(
+            state.currentExerciseIndex,
+            Math.max(0, nextSteps.filter((s) => s.type === 'exercise').length - 1),
+          )
+          set({
+            frozen: { ...state.frozen, steps: nextSteps },
+            currentExerciseIndex: nextIndex,
+          })
+          return true
+        }
+        if (active.id.startsWith('custom-')) {
+          set({
+            customWorkouts: (state.customWorkouts ?? []).map((w) =>
+              w.id === active.id ? { ...w, steps: nextSteps } : w,
+            ),
+          })
+          return true
+        }
+        const id = 'custom-' + Date.now()
+        const copy: WorkoutTemplate = {
+          ...active,
+          id,
+          name: active.name.endsWith(' (Custom)')
+            ? active.name
+            : `${active.name} (Custom)`,
+          steps: nextSteps,
+        }
+        set({
+          customWorkouts: [...(state.customWorkouts ?? []), copy],
+          activeWorkoutId: id,
+        })
+        return true
       },
       removeCustomWorkout: (id) =>
         set((state) => ({
