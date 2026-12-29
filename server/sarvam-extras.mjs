@@ -597,84 +597,120 @@ export async function handleAssistant(req, res, sarvamKey) {
     return sendJson(res, 200, { ...parsed, audioBase64 })
   }
 
-  // Global voice-first app navigation + stats + agentic Gym Bro assistant
-  const tLower = transcript.toLowerCase().trim()
-  const isQuestion =
-    /\?/.test(tLower) ||
-    /\b(what|what's|whats|which|when|how\s+much|how\s+many|did\s+i|have\s+i|is\s+my|are\s+my|kya|kitna|kitni|kitne|kab|kaun|batao)\b/.test(
-      tLower,
-    )
-  const hasNavVerb = /\b(open|go\s+to|take\s+me|navigate|show\s+me|switch\s+to|view|see|kholo|dikhao)\b/.test(
-    tLower,
-  )
-  let action = 'none'
-  if (/\b(quick|10 min|ten min|jaldi)\b/.test(tLower) && !isQuestion) action = 'quick_workout'
-  else if (
-    !isQuestion &&
-    /\b(start|begin|resume|shuru)\b.*\b(workout|session|train|gym|leg|push|pull|karo|karte)\b|\blet'?s train\b|\bworkout\s+shuru\b/.test(tLower)
-  ) action = 'start_workout'
-  else if (
-    !isQuestion &&
-    /\b(customize|change|edit|configure|switch)\b.*\b(gym\s*bro|bro|partner|coach|rhea|kabir)\b/.test(tLower)
-  ) action = 'nav_bro'
-  else if (
-    !isQuestion &&
-    (
-      (/\b(progress|analytics|chart|charts|streak|prs?|personal\s+records?|records?|stats)\b/.test(tLower) &&
-        (hasNavVerb || /\bshow\b/.test(tLower))) ||
-      /^\s*(my\s+)?(progress|analytics|prs?)\s*[.!]*$/.test(tLower)
-    )
-  ) action = 'nav_progress'
-  else if (
-    !isQuestion &&
-    /\b(plans?|import|document|custom)\b/.test(tLower) &&
-    (hasNavVerb || /\bshow\b/.test(tLower))
-  ) action = 'nav_plans'
-  else if (
-    !isQuestion &&
-    /\b(history|past|previous|purane)\b/.test(tLower) &&
-    (hasNavVerb || /\bshow\b/.test(tLower))
-  ) action = 'nav_history'
-  else if (!isQuestion && /\b(edit profile|edit plan|change plan)\b/.test(tLower)) action = 'nav_edit_profile'
-  else if (
-    !isQuestion &&
-    /\b(profile|settings|language|account|bhasha)\b/.test(tLower) &&
-    (hasNavVerb || /\b(show|change)\b/.test(tLower))
-  ) action = 'nav_profile'
-  else if (
-    !isQuestion &&
-    /\b(home|today|dashboard)\b/.test(tLower) &&
-    (hasNavVerb || /\b(show|back)\b/.test(tLower))
-  ) action = 'nav_home'
-  else if (!isQuestion && /\b(beat|tired|exhausted|sore|thak|low energy)\b/.test(tLower)) action = 'set_readiness_beat'
-  else if (!isQuestion && /\b(fresh|energized|strong|hyped|full energy)\b/.test(tLower)) action = 'set_readiness_fresh'
-  else if (!isQuestion && /\b(normal readiness|feeling normal|back to normal)\b/.test(tLower)) action = 'set_readiness_normal'
-
+  // Global multi-action agentic Gym Bro assistant — complete allowlisted registry over all NextSet store mutations
+  const ALLOWED_ACTIONS = new Set([
+    'none',
+    'nav_home',
+    'nav_progress',
+    'nav_history',
+    'nav_plans',
+    'nav_bro',
+    'nav_edit_profile',
+    'nav_profile',
+    'start_workout',
+    'quick_workout',
+    'switch_workout',
+    'swap_exercise',
+    'update_exercise_target',
+    'add_exercise_to_plan',
+    'remove_exercise_from_plan',
+    'create_custom_workout',
+    'delete_custom_workout',
+    'log_set',
+    'skip_set',
+    'skip_exercise',
+    'skip_rest',
+    'add_rest',
+    'finish_workout',
+    'add_session_note',
+    'set_readiness',
+    'set_language',
+    'set_voice',
+    'set_bar_weight',
+    'set_hands_free',
+    'set_goal',
+    'set_level',
+    'set_equipment',
+    'set_goal_days',
+    'set_session_minutes',
+    'set_bro_name',
+    'set_bro_personality',
+    'set_bro_tier',
+    'set_bro_gender',
+  ])
+  const VALID_LANGS = new Set([
+    'en-IN', 'hi-IN', 'bn-IN', 'ta-IN', 'te-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'gu-IN', 'pa-IN', 'od-IN',
+  ])
   const stats = body.stats && typeof body.stats === 'object' ? body.stats : {}
   const personality = body.bro?.broPersonality || 'roast'
   const tier = body.bro?.broTier || 'stronger'
-  let switchTarget = ''
-  if (Array.isArray(stats.availableWorkouts)) {
-    const found = stats.availableWorkouts.find((name) =>
-      tLower.includes(String(name).toLowerCase()),
-    )
-    if (found && /\b(switch|change|use|open|select|load|set)\b/.test(tLower)) {
-      switchTarget = String(found)
-    }
-  }
-
   const rawHistory = Array.isArray(body.history) ? body.history.slice(-6) : []
   const chatHistory = rawHistory
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
-    .map((m) => ({ role: m.role, content: m.text.trim().slice(0, 260) }))
+    .map((m) => ({
+      role: m.role,
+      content:
+        m.role === 'assistant'
+          ? JSON.stringify({
+              reply: m.text.trim().slice(0, 260),
+              emotion: 'proud',
+              actions: [],
+            })
+          : m.text.trim().slice(0, 260),
+    }))
 
+  let actions = []
+  let switchTarget = ''
+  let emotion = 'proud'
   let reply = ''
-  const emotion =
-    action === 'set_readiness_beat'
-      ? 'focused'
-      : action === 'start_workout' || action === 'quick_workout'
-        ? 'hyped'
-        : 'proud'
+  let speakLang = languageCode
+  let speakGender = broGender
+
+  const agentPrompt =
+    `You are ${broName}, a real ${broGender} gym bro and FULL-CAPABILITY voice agent inside NextSet (personality: ${personality}, strength tier: ${tier}). ` +
+    `You know every screen and built-in feature:\n` +
+    `- Today (/home): active workout, readiness (fresh/normal/beat), 10-min quick start, weekly tracker, Gym Bro card.\n` +
+    `- Progress (/analytics): weekly goal, flexible streak, 4-week Est. 1RM chart, PRs.\n` +
+    `- History (/history): completed sessions and dictated workout notes.\n` +
+    `- Plans (/plans): switch routines, Sarvam Document AI Upload Photo/PDF chart import (images or PDFs up to 2 MB), AI Plan Generator, Create Custom Plan/Exercises.\n` +
+    `- Customize Gym Bro (/edit-bro): gender (Kabir/Rhea), name, personality, strength tier, 11-language voice.\n` +
+    `- Edit Profile & Plan (/edit-profile): body stats, goal, level, days/week, minutes, equipment, language.\n` +
+    `- Profile (/profile): voice toggle, sync, sign out, delete account.\n` +
+    `- Active Workout (/workout): voice set logging, plate math (20/15 kg bar), warm-up ramp, hands-free loop, rest clock, exercise swaps, PR badges.\n\n` +
+    `Return ONLY valid JSON (no markdown, no code fences):\n` +
+    `{"reply":"1-2 crisp natural spoken sentences","emotion":"hyped|roasting|proud|focused","actions":[{"action":"<name>","params":{}}]}\n` +
+    `You may return 0, 1, or MULTIPLE actions in "actions" when the user asks for several changes in one sentence (e.g. set_readiness + swap_exercise + start_workout).\n` +
+    `CRITICAL: Use actions: [] for ANY question — including "आज क्या workout करना है?", "अच्छा आज workout कौन सा करना है?", "what is today's workout?", "what is my PR?", "how many sets?", or advice! NEVER emit nav_home or any nav_* unless the user explicitly commands you to open/navigate to a screen (e.g. "open Progress", "go to Plans", "take me home") OR asks how to upload/import a workout chart/PDF (-> nav_plans).\n\n` +
+    `Available actions & params:\n` +
+    `- nav_home | nav_progress | nav_history | nav_plans | nav_bro | nav_edit_profile | nav_profile (when user asks how to import/upload a workout PDF/photo -> emit nav_plans and tell them to use Upload Photo / PDF there!)\n` +
+    `- switch_workout: {"workoutName":"exact name from availableWorkouts"}\n` +
+    `- swap_exercise: {"fromExercise":"existing exercise","toExercise":"replacement exercise"}\n` +
+    `- update_exercise_target: {"exerciseName":"existing exercise","sets":4,"reps":"8"}\n` +
+    `- add_exercise_to_plan: {"name":"Exercise","sets":3,"reps":"10-12"}\n` +
+    `- remove_exercise_from_plan: {"exerciseName":"existing exercise"}\n` +
+    `- create_custom_workout: {"name":"Plan Title","exercises":[{"name":"Exercise","sets":3,"reps":"8-10"}]}\n` +
+    `- delete_custom_workout: {"workoutName":"custom plan name"}\n` +
+    `- start_workout / quick_workout\n` +
+    `- log_set: {"weight":"80","reps":"10"} (when active workout is true)\n` +
+    `- skip_set | skip_exercise | skip_rest | finish_workout\n` +
+    `- add_rest: {"seconds":15}\n` +
+    `- add_session_note: {"note":"text"}\n` +
+    `- set_readiness: {"level":"fresh|normal|beat"}\n` +
+    `- set_language: {"languageCode":"en-IN|hi-IN|bn-IN|ta-IN|te-IN|kn-IN|ml-IN|mr-IN|gu-IN|pa-IN|od-IN"}\n` +
+    `- set_voice: {"enabled":true|false}\n` +
+    `- set_bar_weight: {"kg":20|15}\n` +
+    `- set_hands_free: {"enabled":true|false}\n` +
+    `- set_goal: {"goal":"Build Muscle|Strength|Stay consistent|Lose Fat|Maintain|Athletic"}\n` +
+    `- set_level: {"level":"Beginner|Intermediate|Advanced"}\n` +
+    `- set_equipment: {"gym":true|false}\n` +
+    `- set_goal_days: {"days":2|3|4|5|6}\n` +
+    `- set_session_minutes: {"minutes":10|20|30|35|60}\n` +
+    `- set_bro_name: {"name":"Arjun"}\n` +
+    `- set_bro_personality: {"personality":"roast|hype|stoic|science"}\n` +
+    `- set_bro_tier: {"tier":"stronger|equal|beginner"}\n` +
+    `- set_bro_gender: {"gender":"male|female"}\n\n` +
+    `Speech rules: Match user language/script. NEVER say shorthand ("60kg x 10", "3x10", "est1RMPR", "1RM"). Speak naturally (Hindi: "60 किलो के 10 रेप्स", "3 सेट 8 से 10 रेप्स", "एक रेप मैक्स 80 किलो"; Marathi: "60 किलो चे 10 रेप्स"; English: "60 kilos for 10 reps", "estimated one-rep max of 80 kilos"). NEVER claim you cannot update a plan or setting listed above.\n` +
+    `User context: ${JSON.stringify(stats).slice(0, 3200)}`
 
   const llmStart = Date.now()
   let llmOk = false
@@ -688,20 +724,10 @@ export async function handleAssistant(req, res, sarvamKey) {
       body: JSON.stringify({
         model: 'sarvam-105b',
         reasoning_effort: null,
-        max_tokens: 220,
-        temperature: 0.6,
+        max_tokens: 700,
+        temperature: 0.3,
         messages: [
-          {
-            role: 'system',
-            content:
-              `You are ${broName}, a real ${broGender} gym bro and training partner inside NextSet (personality: ${personality}, strength tier: ${tier}). ` +
-              `Reply naturally like a close gym friend talking aloud (1 to 2 crisp spoken sentences, no markdown, no emojis). ` +
-              `Match the user's language and script (Hindi/Hinglish/English/regional). ` +
-              `NEVER write shorthand like "60kg x 10", "3x10", "est1RMPR", "1RM", or field names. Always say numbers the way humans speak them: e.g. in Hindi "60 किलो के 10 रेप्स", "3 सेट 8 से 10 रेप्स", "एक रेप मैक्स 80 किलो"; in English "60 kilos for 10 reps", "3 sets of 8 to 10 reps", "estimated one-rep max of 80 kilos". ` +
-              `Use the user's real NextSet data (activeWorkoutPlan with exact exercises/sets/reps, allPlans for switching days, and exerciseRecords with lastSet and estimatedOneRepMax). Quote exact sets, reps, and weights directly when asked. ` +
-              `Remember prior messages in this chat for follow-up questions. ` +
-              `User context: ${JSON.stringify(stats).slice(0, 3200)}`,
-          },
+          { role: 'system', content: agentPrompt },
           ...chatHistory,
           { role: 'user', content: transcript },
         ],
@@ -710,18 +736,72 @@ export async function handleAssistant(req, res, sarvamKey) {
     })
     if (aiRes.ok) {
       const data = await aiRes.json()
-      const txt = String(data?.choices?.[0]?.message?.content || '')
+      const rawTxt = String(data?.choices?.[0]?.message?.content || '')
         .replace(/<think>[\s\S]*?<\/think>/gi, '')
-        .replace(/[*_`#]/g, '')
+        .replace(/```json|```/gi, '')
         .trim()
-        .slice(0, 320)
-      if (txt) {
-        reply = txt
+      const jsonMatch = rawTxt.match(/\{[\s\S]*\}/)
+      if (jsonMatch) {
+        try {
+          const obj = JSON.parse(jsonMatch[0])
+          if (typeof obj.reply === 'string' && obj.reply.trim()) {
+            reply = obj.reply.replace(/[*_`#]/g, '').trim().slice(0, 320)
+            llmOk = true
+          }
+          if (['hyped', 'roasting', 'proud', 'focused'].includes(obj.emotion)) {
+            emotion = obj.emotion
+          }
+          if (Array.isArray(obj.actions)) {
+            actions = obj.actions
+              .filter((a) => a && typeof a.action === 'string' && ALLOWED_ACTIONS.has(a.action) && a.action !== 'none')
+              .slice(0, 6)
+              .map((a) => ({
+                action: a.action,
+                params: a.params && typeof a.params === 'object' ? a.params : {},
+              }))
+          } else if (typeof obj.action === 'string' && ALLOWED_ACTIONS.has(obj.action) && obj.action !== 'none') {
+            actions = [{ action: obj.action, params: obj.params && typeof obj.params === 'object' ? obj.params : {} }]
+          }
+        } catch {}
+      }
+      if (!reply && rawTxt && !rawTxt.startsWith('{')) {
+        reply = rawTxt.replace(/[*_`#]/g, '').trim().slice(0, 320)
         llmOk = true
       }
     }
   } catch {}
   const llmMs = Date.now() - llmStart
+
+  for (const act of actions) {
+    if ((act.action === 'switch_workout' || act.action === 'start_workout') && typeof act.params.workoutName === 'string') {
+      switchTarget = act.params.workoutName.trim().slice(0, 60)
+    }
+    if (act.action === 'set_language' && VALID_LANGS.has(act.params.languageCode)) {
+      speakLang = act.params.languageCode
+    }
+    if (act.action === 'set_bro_gender' && (act.params.gender === 'male' || act.params.gender === 'female')) {
+      speakGender = act.params.gender
+    }
+  }
+
+  // Fallback regex only if the LLM failed or returned empty
+  if (!llmOk && !actions.length) {
+    const tLower = transcript.toLowerCase().trim()
+    if (/\b(import|upload|chart|pdf|plan.*add|add.*plan)\b/.test(tLower)) {
+      actions = [{ action: 'nav_plans', params: {} }]
+    } else if (/\b(start workout|begin workout|shuru)\b/.test(tLower)) {
+      actions = [{ action: 'start_workout', params: {} }]
+    } else if (/\b(quick|10 min)\b/.test(tLower)) {
+      actions = [{ action: 'quick_workout', params: {} }]
+    } else if (/\b(beat|tired|sore|thak)\b/.test(tLower)) {
+      actions = [{ action: 'set_readiness', params: { level: 'beat' } }]
+    } else if (/\b(fresh|energized)\b/.test(tLower)) {
+      actions = [{ action: 'set_readiness', params: { level: 'fresh' } }]
+    }
+  }
+
+  const primaryAction = actions[0]?.action || 'none'
+  const primaryParams = actions[0]?.params || {}
 
   if (!reply) {
     const topRecs = Array.isArray(stats.exerciseRecords)
@@ -731,23 +811,21 @@ export async function handleAssistant(req, res, sarvamKey) {
           .join(', ')
       : ''
     reply =
-      action === 'nav_progress'
+      primaryAction === 'nav_progress'
         ? `Opening Progress! You have logged ${stats.weeklyDays ?? 0} of ${stats.goalDays ?? 4} days this week.`
-        : action === 'nav_bro'
+        : primaryAction === 'nav_bro'
           ? `Opening ${broName}'s customization screen.`
-          : action === 'nav_plans'
-            ? `Opening your workout plans.`
-            : action === 'nav_history'
+          : primaryAction === 'nav_plans'
+            ? `Opening the Plans tab — tap Upload Photo or PDF to import your workout chart with Document AI!`
+            : primaryAction === 'nav_history'
               ? `Opening your workout history.`
-              : action === 'start_workout' || action === 'quick_workout'
-                ? `Let's get after ${stats.activeWorkoutName || 'today’s workout'} — starting now!`
-                : action === 'set_readiness_beat'
-                  ? `Got it, adjusted today for lower energy. Move clean!`
-                  : action === 'set_readiness_fresh'
-                    ? `Love that energy! Push for a PR today.`
-                    : topRecs && /\bpr\b|प्र|रिकॉर्ड/i.test(transcript)
-                      ? `Your current PRs are ${topRecs}.`
-                      : `Sorry, I missed that for a second — say it again?`
+              : primaryAction === 'start_workout' || primaryAction === 'quick_workout'
+                ? `Let's get after ${switchTarget || stats.activeWorkoutName || 'today’s workout'} — starting now!`
+                : primaryAction === 'set_readiness'
+                  ? `Got it, updated your readiness to ${primaryParams.level || 'normal'}.`
+                  : topRecs && /\bpr\b|प्र|रिकॉर्ड/i.test(transcript)
+                    ? `Your current PRs are ${topRecs}.`
+                    : `Sorry, I missed that for a second — say it again?`
   }
 
   let audioBase64 = null
@@ -761,10 +839,10 @@ export async function handleAssistant(req, res, sarvamKey) {
           'api-subscription-key': sarvamKey,
         },
         body: JSON.stringify({
-          text: humanizeForSpeech(reply, languageCode),
-          target_language_code: languageCode,
+          text: humanizeForSpeech(reply, speakLang),
+          target_language_code: speakLang,
           model: 'bulbul:v3',
-          speaker: broGender === 'female' ? 'priya' : 'shubh',
+          speaker: speakGender === 'female' ? 'priya' : 'shubh',
         }),
         signal: AbortSignal.timeout(10000),
       })
@@ -777,7 +855,9 @@ export async function handleAssistant(req, res, sarvamKey) {
   const ttsMs = body.speak !== false ? Date.now() - ttsStart : 0
 
   return sendJson(res, 200, {
-    action,
+    action: primaryAction,
+    params: primaryParams,
+    actions,
     emotion,
     switchWorkout: switchTarget,
     reply,
