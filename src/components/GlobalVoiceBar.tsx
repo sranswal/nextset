@@ -15,7 +15,13 @@ import { Icon, Tap, c, s } from '@/components/Kit'
 import { VoiceSet } from '@/components/VoiceSet'
 import { GymBroAvatar } from '@/components/GymBroAvatar'
 import { useCoach } from '@/components/coach'
-import { resolveBro, type BroEmotion } from '@/constants/gymbro'
+import {
+  defaultBro,
+  resolveBro,
+  type BroEmotion,
+  type BroPersonality,
+} from '@/constants/gymbro'
+import { COACH_LANGUAGES, getCoachLanguage } from '@/constants/languages'
 import { choices, plan, trainingDays } from '@/constants/training'
 import { useAuthStore } from '@/stores/authStore'
 import {
@@ -230,6 +236,7 @@ export function GymBroVoiceModal({
       })
       const data = (await res.json().catch(() => ({}))) as {
         action?: string
+        params?: Record<string, any>
         emotion?: BroEmotion
         switchWorkout?: string
         reply?: string
@@ -245,17 +252,33 @@ export function GymBroVoiceModal({
       if (res.ok && data.emotion) setEmotion(data.emotion)
       if (!res.ok) return
 
-      if (data.switchWorkout && !st.isWorkoutActive) {
+      const pr = data.params ?? {}
+      const applyWorkoutSwitch = (targetName: string) => {
+        if (!targetName) return ''
+        if (st.isWorkoutActive) {
+          setStatusBadge('Finish active workout to switch plans')
+          return ''
+        }
         const all = [...(st.customWorkouts ?? []), ...choices(p)]
-        const q = data.switchWorkout.toLowerCase()
-        const match = all.find((w) => w.name.toLowerCase().includes(q))
+        const q = targetName.toLowerCase()
+        const match = all.find(
+          (w) =>
+            w.name.toLowerCase() === q ||
+            w.name.toLowerCase().includes(q) ||
+            q.includes(w.name.toLowerCase()),
+        )
         if (match) {
           st.setActiveWorkout(match.id)
           setStatusBadge(`Switched to ${match.name}`)
+          return match.name
         }
+        return ''
       }
 
+      if (data.switchWorkout) applyWorkoutSwitch(data.switchWorkout)
+
       let willNavigate = false
+      let speakVoice = p.voice
       if (data.action === 'start_workout' || data.action === 'quick_workout') {
         willNavigate = true
         if (!useWorkoutStore.getState().isWorkoutActive) {
@@ -263,6 +286,26 @@ export function GymBroVoiceModal({
           st.startWorkout(newSessionId(user.id))
         }
         navigateSoon('/workout', 'Starting workout…')
+      } else if (data.action === 'switch_workout') {
+        applyWorkoutSwitch(String(pr.workoutName || data.switchWorkout || ''))
+      } else if (data.action === 'create_custom_workout') {
+        const items = Array.isArray(pr.exercises)
+          ? pr.exercises
+              .filter((e: any) => e && typeof e.name === 'string' && e.name.trim())
+              .slice(0, 8)
+              .map((e: any) => ({
+                name: String(e.name).trim(),
+                sets: Math.max(1, Math.min(6, Number(e.sets) || 3)),
+                reps: String(e.reps || '8-12'),
+              }))
+          : []
+        if (items.length && !st.isWorkoutActive) {
+          const title = String(pr.name || 'Custom Plan').trim()
+          st.addCustomWorkout(title, items)
+          setStatusBadge(`Created & activated ${title}`)
+        } else if (st.isWorkoutActive) {
+          setStatusBadge('Finish active workout to create a new plan')
+        }
       } else if (data.action === 'nav_progress') {
         willNavigate = true
         navigateSoon('/analytics', 'Opening Progress…')
@@ -284,21 +327,83 @@ export function GymBroVoiceModal({
       } else if (data.action === 'nav_home') {
         willNavigate = true
         navigateSoon('/home', 'Opening Today…')
-      } else if (data.action === 'set_readiness_beat') {
-        st.setReadiness('beat', replyText)
-        setStatusBadge('Readiness set to Beat')
-      } else if (data.action === 'set_readiness_fresh') {
-        st.setReadiness('fresh', replyText)
-        setStatusBadge('Readiness set to Fresh')
-      } else if (data.action === 'set_readiness_normal') {
+      } else if (
+        data.action === 'set_readiness' ||
+        data.action === 'set_readiness_beat' ||
+        data.action === 'set_readiness_fresh' ||
+        data.action === 'set_readiness_normal'
+      ) {
+        const lvl =
+          data.action === 'set_readiness_beat' || pr.level === 'beat'
+            ? 'beat'
+            : data.action === 'set_readiness_fresh' || pr.level === 'fresh'
+              ? 'fresh'
+              : 'normal'
         st.setReadiness(
-          'normal',
-          'Normal readiness — full planned sets & weights active.',
+          lvl,
+          lvl === 'normal'
+            ? 'Normal readiness — full planned sets & weights active.'
+            : replyText,
         )
-        setStatusBadge('Readiness set to Normal')
+        setStatusBadge(`Readiness set to ${lvl[0].toUpperCase() + lvl.slice(1)}`)
+      } else if (data.action === 'set_language') {
+        const code = String(pr.languageCode || '')
+        if (COACH_LANGUAGES.some((l) => l.code === code)) {
+          useWorkoutStore.setState({ prefs: { ...p, language: code } })
+          setStatusBadge(`Language set to ${getCoachLanguage(code).label}`)
+        }
+      } else if (data.action === 'set_voice') {
+        const enabled = Boolean(pr.enabled)
+        speakVoice = enabled
+        useWorkoutStore.setState({ prefs: { ...p, voice: enabled } })
+        setStatusBadge(enabled ? 'Spoken coaching ON' : 'Spoken coaching muted')
+      } else if (data.action === 'set_bar_weight') {
+        const kg = Number(pr.kg) === 15 ? 15 : 20
+        st.setBarWeightKg(kg)
+        setStatusBadge(`Barbell set to ${kg} kg`)
+      } else if (data.action === 'set_hands_free') {
+        const enabled = Boolean(pr.enabled)
+        st.setHandsFree(enabled)
+        setStatusBadge(enabled ? 'Hands-free ON' : 'Hands-free OFF')
+      } else if (data.action === 'set_goal_days') {
+        const days = Math.max(2, Math.min(6, Math.round(Number(pr.days) || p.days)))
+        useWorkoutStore.setState({ prefs: { ...p, days } })
+        setStatusBadge(`Weekly goal set to ${days} days`)
+      } else if (data.action === 'set_session_minutes') {
+        const allowed = [10, 20, 30, 35, 60]
+        const target = Number(pr.minutes) || p.minutes
+        const minutes = allowed.reduce((a, b) =>
+          Math.abs(b - target) < Math.abs(a - target) ? b : a,
+        )
+        useWorkoutStore.setState({ prefs: { ...p, minutes } })
+        setStatusBadge(`Session length set to ${minutes} min`)
+      } else if (data.action === 'set_bro_personality') {
+        const pers = String(pr.personality || '') as BroPersonality
+        if (['roast', 'hype', 'stoic', 'science'].includes(pers)) {
+          useWorkoutStore.setState({
+            prefs: { ...p, bro: { ...bro, broPersonality: pers } },
+          })
+          setStatusBadge(`Vibe set to ${pers}`)
+        }
+      } else if (data.action === 'set_bro_gender') {
+        const g = pr.gender === 'female' ? 'female' : 'male'
+        const isDefault = bro.broName === 'Kabir' || bro.broName === 'Rhea'
+        const nextName = isDefault ? defaultBro(g).broName : bro.broName
+        useWorkoutStore.setState({
+          prefs: {
+            ...p,
+            bro: {
+              ...bro,
+              broGender: g,
+              broName: nextName,
+              broAvatar: g === 'female' ? 'avatar_5' : 'avatar_1',
+            },
+          },
+        })
+        setStatusBadge(`Partner switched to ${nextName}`)
       }
 
-      if (p.voice && data.audioBase64) {
+      if (speakVoice && data.audioBase64) {
         setSpeaking(true)
         playAudio(data.audioBase64, () => {
           setSpeaking(false)
