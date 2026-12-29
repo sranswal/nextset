@@ -34,20 +34,23 @@ function sendJson(res, status, data) {
 
 export function humanizeForSpeech(text, languageCode = 'en-IN') {
   const isHindi = /^hi/i.test(languageCode)
-  const kgWord = isHindi ? 'किलो' : 'kilos'
-  const repsWord = isHindi ? 'रेप्स' : 'reps'
-  const setsWord = isHindi ? 'सेट' : 'sets'
-  const maxWord = isHindi ? 'अनुमानित एक रेप मैक्स' : 'estimated one-rep max'
+  const isMarathi = /^mr/i.test(languageCode)
+  const isDevanagari = isHindi || isMarathi
+  const kgWord = isDevanagari ? 'किलो' : 'kilos'
+  const repsWord = isDevanagari ? 'रेप्स' : 'reps'
+  const setsWord = isDevanagari ? 'सेट' : 'sets'
+  const maxWord = isDevanagari ? 'अनुमानित एक रेप मैक्स' : 'estimated one-rep max'
+  const joinWord = isMarathi ? 'चे' : isHindi ? 'के' : 'for'
   return String(text || '')
     .replace(/\best\.?\s*1\s*rm\s*pr\b|\best1rm_?pr\b|\best1rm\b/gi, maxWord)
-    .replace(/\b1\s*rm\s*pr\b|\b1\s*rm\b/gi, isHindi ? 'एक रेप मैक्स' : 'one-rep max')
+    .replace(/\b1\s*rm\s*pr\b|\b1\s*rm\b/gi, isDevanagari ? 'एक रेप मैक्स' : 'one-rep max')
     .replace(
       /(\d+(?:\.\d+)?)\s*(?:kgs?|किलो)\s*[x×]\s*(\d+(?:[-–]\d+)?)/gi,
-      isHindi ? `$1 ${kgWord} के $2 ${repsWord}` : `$1 ${kgWord} for $2 ${repsWord}`,
+      `$1 ${kgWord} ${joinWord} $2 ${repsWord}`,
     )
     .replace(
       /(\d+)\s*[x×]\s*(\d+(?:[-–]\d+)?)/g,
-      isHindi ? `$1 ${setsWord}, $2 ${repsWord}` : `$1 ${setsWord} of $2 ${repsWord}`,
+      isDevanagari ? `$1 ${setsWord}, $2 ${repsWord}` : `$1 ${setsWord} of $2 ${repsWord}`,
     )
     .replace(/(\d+(?:\.\d+)?)\s*kgs?\b/gi, `$1 ${kgWord}`)
     .replace(/\s+/g, ' ')
@@ -203,17 +206,17 @@ async function structureWorkoutChart(rawText, sarvamKey) {
       body: JSON.stringify({
         model: 'sarvam-105b',
         reasoning_effort: null,
-        max_tokens: 600,
-        temperature: 0.2,
-      messages: [
-        {
-          role: 'system',
-          content:
-            'Extract exercises from the workout chart into a JSON array only: [{"name":"Exercise Name","sets":3,"reps":"8-10"}]. Return valid JSON array only, no markdown.',
-        },
-        { role: 'user', content: rawText.slice(0, 3000) },
-      ],
-    }),
+        max_tokens: 800,
+        temperature: 0.1,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Extract ONLY the exercises explicitly written in the workout chart (do NOT invent or add extra exercises). Return valid JSON array only: [{"name":"Exercise Name","sets":3,"reps":"8-10"}]. No markdown.',
+          },
+          { role: 'user', content: rawText.slice(0, 4000) },
+        ],
+      }),
     signal: AbortSignal.timeout(18000),
   })
   if (!res.ok) return []
@@ -312,7 +315,21 @@ export async function handleDocumentImport(req, res, sarvamKey) {
     return sendJson(res, 502, { error: 'Could not read Document AI results.' })
   }
   const outData = await outRes.json()
-  const rawText = JSON.stringify(outData).slice(0, 3000)
+  // Extract ordered OCR text blocks directly so huge S3 source_file URLs never truncate chart rows.
+  const extractedBlocks = []
+  for (const docItem of outData?.documents || []) {
+    for (const page of docItem?.pages || []) {
+      const sorted = [...(page?.blocks || [])].sort(
+        (a, b) => (a?.reading_order ?? 0) - (b?.reading_order ?? 0),
+      )
+      for (const blk of sorted) {
+        if (blk?.text) extractedBlocks.push(String(blk.text).trim())
+      }
+    }
+  }
+  const rawText = (
+    extractedBlocks.length ? extractedBlocks.join('\n') : JSON.stringify(outData)
+  ).slice(0, 4000)
   const exercises = await structureWorkoutChart(rawText, sarvamKey)
   return sendJson(res, 200, { exercises, rawText, jobId, source: 'doc-ai' })
 }
