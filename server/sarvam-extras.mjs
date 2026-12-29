@@ -679,7 +679,8 @@ export async function handleAssistant(req, res, sarvamKey) {
     `- Active Workout (/workout): voice set logging, plate math (20/15 kg bar), warm-up ramp, hands-free loop, rest clock, exercise swaps, PR badges.\n\n` +
     `Return ONLY valid JSON (no markdown, no code fences):\n` +
     `{"reply":"1-2 crisp natural spoken sentences","emotion":"hyped|roasting|proud|focused","actions":[{"action":"<name>","params":{}}]}\n` +
-    `You may return 0, 1, or MULTIPLE actions in "actions" when the user asks for several changes in one sentence (e.g. set_readiness + swap_exercise + start_workout). Use [] for pure Q&A (PRs, sets, reps, advice) — do NOT navigate for questions!\n\n` +
+    `You may return 0, 1, or MULTIPLE actions in "actions" when the user asks for several changes in one sentence (e.g. set_readiness + swap_exercise + start_workout).\n` +
+    `CRITICAL: Use actions: [] for ANY question — including "आज क्या workout करना है?", "अच्छा आज workout कौन सा करना है?", "what is today's workout?", "what is my PR?", "how many sets?", or advice! NEVER emit nav_home or any nav_* unless the user explicitly commands you to open/navigate to a screen (e.g. "open Progress", "go to Plans", "take me home") OR asks how to upload/import a workout chart/PDF (-> nav_plans).\n\n` +
     `Available actions & params:\n` +
     `- nav_home | nav_progress | nav_history | nav_plans | nav_bro | nav_edit_profile | nav_profile (when user asks how to import/upload a workout PDF/photo -> emit nav_plans and tell them to use Upload Photo / PDF there!)\n` +
     `- switch_workout: {"workoutName":"exact name from availableWorkouts"}\n` +

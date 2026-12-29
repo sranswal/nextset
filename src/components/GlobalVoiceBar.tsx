@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native'
 import Constants from 'expo-constants'
-import { router } from 'expo-router'
+import { router, usePathname } from 'expo-router'
 import { Icon, Tap, c, s } from '@/components/Kit'
 import { VoiceSet } from '@/components/VoiceSet'
 import { GymBroAvatar } from '@/components/GymBroAvatar'
@@ -101,6 +101,7 @@ export function GymBroVoiceModal({
 
   const user = useAuthStore((st) => st.user)
   const st = useWorkoutStore()
+  const pathname = usePathname()
   const { silence, playAudio } = useCoach()
 
   // Hands-free web barge-in: uses browser AEC (echoCancellation: true) to detect
@@ -229,13 +230,14 @@ export function GymBroVoiceModal({
     | string
     | undefined
 
-  function navigateSoon(route: string, label: string) {
-    clearTimeout(navTimer.current)
-    clearTimeout(loopTimer.current)
-    navTimer.current = setTimeout(() => {
-      onClose()
-      router.push(route as any)
-    }, 950)
+  let pendingNavRoute = ''
+  function queueNavigate(route: string, label: string) {
+    const normalized = route.replace(/\/$/, '')
+    const cur = (pathname || '').replace(/\/$/, '')
+    if (cur === normalized || (normalized === '/home' && (!cur || cur === '/'))) {
+      return ''
+    }
+    pendingNavRoute = route
     return label
   }
 
@@ -375,8 +377,15 @@ export function GymBroVoiceModal({
             : []
 
       const badges: string[] = []
-      let willNavigate = false
+      let navTargetRoute = ''
       let speakVoice = curPrefs.voice
+      const setNav = (route: string, label: string) => {
+        const msg = queueNavigate(route, label)
+        if (msg) {
+          navTargetRoute = pendingNavRoute
+          badges.push(msg)
+        }
+      }
 
       const patchPrefs = (patch: Partial<typeof curPrefs>) => {
         const latest = useWorkoutStore.getState().prefs ?? curPrefs
@@ -526,8 +535,7 @@ export function GymBroVoiceModal({
             useWorkoutStore.setState({ quick: act === 'quick_workout' })
             useWorkoutStore.getState().startWorkout(newSessionId(user.id))
           }
-          willNavigate = true
-          badges.push(navigateSoon('/workout', 'Starting workout…'))
+          setNav('/workout', 'Starting workout…')
         } else if (act === 'log_set' && latest.isWorkoutActive) {
           const w = String(pr.weight ?? '').trim()
           const r = String(pr.reps ?? '').trim()
@@ -550,8 +558,7 @@ export function GymBroVoiceModal({
           badges.push(`+${sec}s rest`)
         } else if (act === 'finish_workout' && latest.isWorkoutActive) {
           latest.completeWorkout()
-          willNavigate = true
-          badges.push(navigateSoon('/summary', 'Finishing workout…'))
+          setNav('/summary', 'Finishing workout…')
         } else if (act === 'add_session_note') {
           const noteText = String(pr.note || '').trim()
           if (noteText) {
@@ -563,28 +570,19 @@ export function GymBroVoiceModal({
             badges.push('Saved note')
           }
         } else if (act === 'nav_progress') {
-          willNavigate = true
-          badges.push(navigateSoon('/analytics', 'Opening Progress…'))
+          setNav('/analytics', 'Opening Progress…')
         } else if (act === 'nav_history') {
-          willNavigate = true
-          badges.push(navigateSoon('/history', 'Opening History…'))
+          setNav('/history', 'Opening History…')
         } else if (act === 'nav_plans') {
-          willNavigate = true
-          badges.push(navigateSoon('/plans', 'Opening Plans…'))
+          setNav('/plans', 'Opening Plans…')
         } else if (act === 'nav_bro') {
-          willNavigate = true
-          badges.push(
-            navigateSoon('/edit-bro', `Opening ${latestBro.broName} settings…`),
-          )
+          setNav('/edit-bro', `Opening ${latestBro.broName} settings…`)
         } else if (act === 'nav_edit_profile') {
-          willNavigate = true
-          badges.push(navigateSoon('/edit-profile', 'Opening Edit Profile…'))
+          setNav('/edit-profile', 'Opening Edit Profile…')
         } else if (act === 'nav_profile') {
-          willNavigate = true
-          badges.push(navigateSoon('/profile', 'Opening Profile…'))
+          setNav('/profile', 'Opening Profile…')
         } else if (act === 'nav_home') {
-          willNavigate = true
-          badges.push(navigateSoon('/home', 'Opening Today…'))
+          setNav('/home', 'Opening Today…')
         } else if (act === 'set_readiness') {
           const lvl =
             pr.level === 'beat'
@@ -678,15 +676,32 @@ export function GymBroVoiceModal({
         }
       }
 
+      const willNavigate = Boolean(navTargetRoute)
+      const finishNav = () => {
+        if (!navTargetRoute) return
+        clearTimeout(navTimer.current)
+        clearTimeout(loopTimer.current)
+        navTimer.current = setTimeout(() => {
+          onClose()
+          router.push(navTargetRoute as any)
+        }, 250)
+      }
+
       if (badges.length) setStatusBadge(badges.join(' · '))
 
       if (speakVoice && data.audioBase64) {
         setSpeaking(true)
         playAudio(data.audioBase64, () => {
           setSpeaking(false)
-          if (!willNavigate && fromVoice) scheduleNextListen()
+          if (willNavigate) finishNav()
+          else if (fromVoice) scheduleNextListen()
         })
-      } else if (!willNavigate && fromVoice) {
+      } else if (willNavigate) {
+        navTimer.current = setTimeout(() => {
+          onClose()
+          router.push(navTargetRoute as any)
+        }, 900)
+      } else if (fromVoice) {
         scheduleNextListen()
       }
     } catch {
@@ -841,7 +856,7 @@ export function GymBroVoiceModal({
                   ]}
                 >
                   {Platform.OS === 'web' && autoLoop
-                    ? 'Hands-free barge-in active — speak over me anytime or tap below.'
+                    ? 'Hands-free barge-in active — speak anytime.'
                     : 'Tap the mic below to interrupt.'}
                 </Text>
               )}
