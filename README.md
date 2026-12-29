@@ -21,15 +21,19 @@
 
 ---
 
-## Watch NextSet
+## Full Live Demo
 
 <div align="center">
+  <p><strong><a href="https://youtu.be/eKhQXb4PMW0">Watch the 3-minute full live demo on YouTube</a></strong></p>
+  <p>Real Hindi &amp; Marathi voice coaching, 37-action agent, hands-free mid-sentence barge-in, Document AI workout chart import, voice set logging, and plate math.</p>
+</div>
 
-| Full Live Demo (3 min - YouTube) | 50s Product Launch Trailer |
-| :---: | :---: |
-| <a href="https://youtu.be/eKhQXb4PMW0"><img src="docs/demo/demo-thumbnail.png" alt="Watch the NextSet Full Live Demo on YouTube" width="460" /></a> | <img src="docs/demo/nextset-launch-trailer.gif" alt="NextSet 50-second animated product launch trailer" width="460" /> |
-| **[Watch full live demo on YouTube](https://youtu.be/eKhQXb4PMW0)** | **Auto-playing 50s launch trailer (v1.1.0)** |
+---
 
+## Product Launch Trailer (50s)
+
+<div align="center">
+  <img src="docs/demo/nextset-launch-trailer.gif" alt="NextSet 50-second animated product launch trailer" width="760" />
 </div>
 
 ---
